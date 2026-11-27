@@ -57,6 +57,13 @@ int main (int argc, char** argv)
         std::cout << juce::String (p.name).paddedRight (' ', 30) << " len " << juce::String (r.audio.getNumSamples() / sr, 2)
                   << "s  leadIn " << juce::String (r.leadInSamples / sr * bpm / 60.0, 2) << " tiempos  peak "
                   << juce::String (peak, 3) << "  rms " << juce::String (rms, 3) << (bad ? "  NaN!" : "") << "\n";
+        if (r.hasWetOnly())
+        {
+            const float wp = r.wet.getMagnitude (0, r.wet.getNumSamples());
+            std::cout << "    solo efecto: peak " << juce::String (wp, 3) << "\n";
+            if (wp < 0.005f || wp > 1.0f) ++failures;
+            write (r.wet, juce::String (idx).paddedLeft ('0', 2) + "w " + juce::String::fromUTF8 (p.name));
+        }
         write (r.audio, juce::String (idx++).paddedLeft ('0', 2) + " " + juce::String::fromUTF8 (p.name));
     }
     std::cout << (failures == 0 ? "OK" : "FALLAS: " + std::to_string (failures)) << "\n";

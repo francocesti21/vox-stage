@@ -38,12 +38,17 @@ juce::String describe (voxfx::EffectType t)
     {
         case T::Stutter:      return u8 ("Repite el inicio de la frase antes de que entre (\"yo-yo-yo-yo...\").");
         case T::StutterBuild: return u8 ("Repeticiones que se aceleran hasta el drop.");
-        case T::Riser:        return u8 ("Sube el tono, abre el filtro y crece la reverb.");
+        case T::Riser:        return u8 ("La frase sube de tono, abre el filtro y crece la reverb.");
+        case T::LongRiser:    return u8 ("La voz se congela y sube hasta el drop. El final del clip cae en el drop.");
+        case T::ReverbThrow:  return u8 ("Reverb grande solo en la última palabra.");
+        case T::DelayThrow:   return u8 ("Eco ping-pong en la última palabra.");
+        case T::TravisSpace:  return u8 ("Doble una octava abajo, chorus, reverb oscura y delay.");
+        case T::TravisAdlib:  return u8 ("Octavas arriba y abajo filtradas, con delay y reverb.");
+        case T::OctaveDouble: return u8 ("Capa de la voz a una octava. Usa Solo efecto para tenerla aparte.");
         case T::ReverseSwell: return u8 ("Reverb al revés que entra chupando hacia la frase.");
         case T::Reverse:      return u8 ("La frase al revés.");
         case T::TapeStop:     return u8 ("La cinta se frena al final de la frase.");
         case T::Gate:         return u8 ("Corta la voz al ritmo del tempo.");
-        case T::EchoThrow:    return u8 ("Eco ping-pong en la última palabra.");
         case T::Radio:        return u8 ("Voz filtrada de radio o teléfono.");
     }
     return {};
@@ -113,11 +118,19 @@ void LookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, cons
     using namespace colours;
     auto r = b.getLocalBounds().toFloat().reduced (1.0f);
     const float radius = juce::jmin (r.getHeight() * 0.5f, 14.0f);
-    const bool accent = (bool) b.getProperties()["accent"] || b.getToggleState();
+    const bool segment = (bool) b.getProperties()["segment"];
+    const bool accent = (bool) b.getProperties()["accent"] || (b.getToggleState() && ! segment);
     juce::Path p;
     p.addRoundedRectangle (r, radius);
 
-    if (accent && b.isEnabled())
+    if (segment && b.getToggleState())
+    {
+        g.setColour (red.withAlpha (0.16f));
+        g.fillPath (p);
+        g.setColour (red);
+        g.drawRoundedRectangle (r.reduced (0.5f), radius, 1.4f);
+    }
+    else if (accent && b.isEnabled())
     {
         juce::DropShadow (red.withAlpha (highlighted ? 0.75f : 0.5f), 18, {}).drawForPath (g, p);
         g.setGradientFill (juce::ColourGradient (red.brighter (down ? 0.0f : 0.15f), r.getX(), r.getY(),
@@ -138,8 +151,10 @@ void LookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, cons
 
 void LookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool)
 {
+    const bool segment = (bool) b.getProperties()["segment"];
     const bool accent = (bool) b.getProperties()["accent"] || b.getToggleState();
-    g.setColour (accent ? juce::Colours::white : (b.isEnabled() ? colours::text : colours::textDim));
+    g.setColour (accent ? juce::Colours::white
+                        : (b.isEnabled() && ! segment ? colours::text : colours::textDim.withAlpha (b.isEnabled() ? 1.0f : 0.45f)));
     const float size = juce::jlimit (11.0f, 16.0f, b.getHeight() * 0.38f);
     g.setFont (font (size, true, 0.04f));
     g.drawFittedText (b.getButtonText(), b.getLocalBounds().reduced (8, 2), juce::Justification::centred, 1);
@@ -417,8 +432,19 @@ VoxFXEditor::VoxFXEditor (VoxFXProcessor& p) : AudioProcessorEditor (&p), proc (
     snapToggle.setButtonText (u8 ("AJUSTAR A LA GRILLA"));
     snapToggle.onClick = [this] { sourceView.setSnap (snapToggle.getToggleState()); };
 
-    for (auto& preset : voxfx::getPresets())
-        presetBox.addItem (u8 (preset.name), presetBox.getNumItems() + 1);
+    {
+        juce::String lastCategory;
+        int id = 1;
+        for (auto& preset : voxfx::getPresets())
+        {
+            if (u8 (preset.category) != lastCategory)
+            {
+                lastCategory = u8 (preset.category);
+                presetBox.addSectionHeading (lastCategory);
+            }
+            presetBox.addItem (u8 (preset.name), id++);
+        }
+    }
     presetBox.onChange = [this] { selectPreset (presetBox.getSelectedItemIndex()); };
     prevButton.onClick = [this] { const int n = presetBox.getNumItems(); presetBox.setSelectedItemIndex ((presetBox.getSelectedItemIndex() + n - 1) % n); };
     nextButton.onClick = [this] { presetBox.setSelectedItemIndex ((presetBox.getSelectedItemIndex() + 1) % presetBox.getNumItems()); };
@@ -428,6 +454,13 @@ VoxFXEditor::VoxFXEditor (VoxFXProcessor& p) : AudioProcessorEditor (&p), proc (
     intensity.setRange (0.0, 1.0, 0.01);
     intensity.setValue (proc.intensity, juce::dontSendNotification);
     intensity.onValueChange = [this] { proc.intensity = (float) intensity.getValue(); repaint (lcdArea); };
+
+    fullButton.setButtonText ("COMPLETO");
+    wetButton.setButtonText ("SOLO EFECTO");
+    fullButton.getProperties().set ("segment", true);
+    wetButton.getProperties().set ("segment", true);
+    fullButton.onClick = [this] { setWetOnly (false); };
+    wetButton.onClick = [this] { setWetOnly (true); };
 
     applyButton.setButtonText ("APLICAR EFECTO");
     applyButton.getProperties().set ("accent", true);
@@ -462,15 +495,16 @@ VoxFXEditor::VoxFXEditor (VoxFXProcessor& p) : AudioProcessorEditor (&p), proc (
 
     for (juce::Component* c : std::initializer_list<juce::Component*> {
              &sourceView, &resultView, &recordButton, &clearButton, &snapToggle, &presetBox, &prevButton, &nextButton,
-             &intensity, &applyButton, &playButton, &revealButton, &bpmLabel, &descLabel, &infoLabel, &dragHint })
+             &intensity, &fullButton, &wetButton, &applyButton, &playButton, &revealButton, &bpmLabel, &descLabel, &infoLabel, &dragHint })
         addAndMakeVisible (c);
 
     presetBox.setSelectedItemIndex (juce::jlimit (0, presetBox.getNumItems() - 1, proc.presetIndex), juce::dontSendNotification);
     descLabel.setText (describe (voxfx::getPresets()[(size_t) presetBox.getSelectedItemIndex()].type), juce::dontSendNotification);
     updateRecordButton();
+    updateModeButtons();
 
     setResizable (false, false);
-    setSize (900, 600);
+    setSize (900, 630);
     startTimerHz (30);
 
    #if VOXFX_DEMO_HOOK
@@ -482,6 +516,8 @@ VoxFXEditor::VoxFXEditor (VoxFXProcessor& p) : AudioProcessorEditor (&p), proc (
         const int len = proc.getCaptureLength();
         sourceView.setSelection ({ len / 5, len * 3 / 4 });
         presetBox.setSelectedItemIndex (juce::SystemStats::getEnvironmentVariable ("VOXFX_PRESET", "1").getIntValue());
+        proc.wetOnly = juce::SystemStats::getEnvironmentVariable ("VOXFX_WET", "0") == "1";
+        updateModeButtons();
         applyEffect();
     }
    #endif
@@ -527,6 +563,24 @@ void VoxFXEditor::selectPreset (int index)
     proc.presetIndex = index;
     intensity.setValue (preset.defaultIntensity, juce::sendNotificationSync);
     descLabel.setText (describe (preset.type), juce::dontSendNotification);
+    updateModeButtons();
+}
+
+void VoxFXEditor::setWetOnly (bool wet)
+{
+    proc.wetOnly = wet;
+    updateModeButtons();
+    if (hasRendered) applyEffect(); // vuelve a imprimir con la nueva salida
+}
+
+void VoxFXEditor::updateModeButtons()
+{
+    const auto& preset = voxfx::getPresets()[(size_t) juce::jmax (0, presetBox.getSelectedItemIndex())];
+    const bool canWet = voxfx::supportsWetOnly (preset.type);
+    const bool wet = proc.wetOnly && canWet;
+    fullButton.setToggleState (! wet, juce::dontSendNotification);
+    wetButton.setToggleState (wet, juce::dontSendNotification);
+    wetButton.setEnabled (canWet);
 }
 
 void VoxFXEditor::updateRecordButton()
@@ -577,12 +631,14 @@ void VoxFXEditor::applyEffect()
     const auto& preset = voxfx::getPresets()[(size_t) index];
     const double bpm = proc.getBpm();
     auto result = voxfx::render (phrase, sr, bpm, preset, (float) intensity.getValue());
-    lastRender = std::move (result.audio);
+    const bool wetOnly = proc.wetOnly && result.hasWetOnly();
+    lastRender = std::move (wetOnly ? result.wet : result.audio);
+    hasRendered = true;
 
     // Guardar WAV 24 bits en Música/VOX FX 21
     auto dir = juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("VOX FX 21");
     dir.createDirectory();
-    const auto name = juce::File::createLegalFileName ("VOXFX " + u8 (preset.name) + " " + juce::Time::getCurrentTime().formatted ("%H%M%S"));
+    const auto name = juce::File::createLegalFileName ("VOXFX " + u8 (preset.name) + (wetOnly ? " (efecto)" : "") + " " + juce::Time::getCurrentTime().formatted ("%H%M%S"));
     lastFile = dir.getNonexistentChildFile (name, ".wav");
     bool saved = false;
     {
@@ -687,7 +743,7 @@ void VoxFXEditor::resized()
     snapToggle.setBounds (controls.removeFromLeft (190));
 
     area.removeFromTop (14);
-    auto bottom = area.removeFromTop (200);
+    auto bottom = area.removeFromTop (230);
     cardKnob = bottom.removeFromLeft (250);
     bottom.removeFromLeft (12);
     cardResult = bottom.removeFromRight (330);
@@ -699,13 +755,17 @@ void VoxFXEditor::resized()
     lcdArea = k.withSizeKeepingCentre (k.getWidth() - 6, 70);
 
     auto a = cardApply.reduced (18).withTrimmedTop (28);
-    descLabel.setBounds (a.removeFromTop (38));
-    applyButton.setBounds (a.removeFromTop (46));
+    descLabel.setBounds (a.removeFromTop (36));
+    auto modeRow = a.removeFromTop (30);
+    fullButton.setBounds (modeRow.removeFromLeft (modeRow.getWidth() / 2).reduced (2, 0));
+    wetButton.setBounds (modeRow.reduced (2, 0));
+    a.removeFromTop (8);
+    applyButton.setBounds (a.removeFromTop (44));
     a.removeFromTop (8);
     infoLabel.setBounds (a);
 
     auto r = cardResult.reduced (16).withTrimmedTop (28);
-    resultView.setBounds (r.removeFromTop (104));
+    resultView.setBounds (r.removeFromTop (130));
     r.removeFromTop (10);
     auto row = r.removeFromTop (32);
     playButton.setBounds (row.removeFromLeft (118));

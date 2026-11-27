@@ -104,12 +104,14 @@ private:
     void selectPreset (int index);
     void applyEffect();
     void updateRecordButton();
+    void setWetOnly (bool wet);
+    void updateModeButtons();
 
     VoxFXProcessor& proc;
     vox::LookAndFeel lnf;
 
     juce::TextButton recordButton, clearButton, prevButton { "<" }, nextButton { ">" };
-    juce::TextButton applyButton, playButton, revealButton;
+    juce::TextButton applyButton, playButton, revealButton, fullButton, wetButton;
     juce::ToggleButton snapToggle;
     juce::ComboBox presetBox;
     juce::Slider intensity;
@@ -119,6 +121,7 @@ private:
     vox::WaveformView resultView { vox::WaveformView::Mode::Drag };
 
     juce::AudioBuffer<float> lastRender;
+    bool hasRendered = false;
     juce::File lastFile;
     double lastSampleRate = 0.0;
 

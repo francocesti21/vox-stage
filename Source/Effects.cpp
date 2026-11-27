@@ -305,27 +305,35 @@ Buffer gate (const Buffer& in, double sr, double bpm, double div, float intensit
     return out;
 }
 
-Buffer echoThrow (const Buffer& in, double sr, double bpm, double div, float intensity)
+// Envío que se abre en la última parte de la frase (la última palabra)
+std::vector<float> throwSend (const Buffer& in, int totalLen, double startFrac)
 {
     const int n = in.getNumSamples(), nc = in.getNumChannels();
-    const int D = beatsToSamples (div, sr, bpm);
-    const float fb = 0.35f + 0.4f * intensity;
-    const int tail = juce::jmin (beatsToSamples (8.0, sr, bpm), (int) (10.0 * sr));
-    const int m = n + tail;
-
-    // el envío se abre en el último 40% (la última palabra)
-    std::vector<float> send ((size_t) m, 0.0f);
-    const int s0 = (int) (n * 0.6);
+    std::vector<float> send ((size_t) totalLen, 0.0f);
+    const int s0 = (int) (n * startFrac);
+    const int ramp = juce::jmax (1, (n - s0) / 3);
     for (int i = s0; i < n; ++i)
     {
         float v = 0.0f;
         for (int ch = 0; ch < nc; ++ch) v += in.getSample (ch, i);
-        send[(size_t) i] = v / (float) nc * (float) (i - s0) / (float) juce::jmax (1, n - s0);
+        send[(size_t) i] = v / (float) nc * juce::jmin (1.0f, (float) (i - s0) / (float) ramp);
     }
+    return send;
+}
 
-    Buffer wet (nc, m);
-    wet.clear();
-    if (nc >= 2)
+Buffer withDry (const Buffer& in, int totalLen, int offset = 0)
+{
+    Buffer out (in.getNumChannels(), totalLen);
+    out.clear();
+    for (int ch = 0; ch < in.getNumChannels(); ++ch)
+        out.copyFrom (ch, offset, in, ch, 0, juce::jmin (in.getNumSamples(), totalLen - offset));
+    return out;
+}
+
+void pingPong (Buffer& wet, const std::vector<float>& send, int D, float fb)
+{
+    const int m = wet.getNumSamples();
+    if (wet.getNumChannels() >= 2)
     {
         auto* L = wet.getWritePointer (0);
         auto* R = wet.getWritePointer (1);
@@ -340,17 +348,223 @@ Buffer echoThrow (const Buffer& in, double sr, double bpm, double div, float int
         auto* W = wet.getWritePointer (0);
         for (int i = D; i < m; ++i) W[i] = send[(size_t) (i - D)] + fb * W[i - D];
     }
-    staticFilter (wet, sr, true, 300.0);
-    staticFilter (wet, sr, false, 5000.0);
+}
 
-    Buffer out (nc, m);
+Buffer delayThrow (const Buffer& in, double sr, double bpm, double div, float intensity, bool filtered)
+{
+    const int n = in.getNumSamples(), nc = in.getNumChannels();
+    const int D = beatsToSamples (div, sr, bpm);
+    const float fb = 0.35f + 0.4f * intensity;
+    const int tail = juce::jmin (beatsToSamples (8.0, sr, bpm), (int) (10.0 * sr));
+    const int m = n + tail;
+
+    const auto send = throwSend (in, m, 0.6);
+    Buffer wet (nc, m);
+    wet.clear();
+    pingPong (wet, send, D, fb);
+    staticFilter (wet, sr, true, filtered ? 700.0 : 300.0);
+    staticFilter (wet, sr, false, filtered ? 2500.0 : 5000.0);
+    if (filtered)
+        for (int ch = 0; ch < nc; ++ch)
+        {
+            auto* d = wet.getWritePointer (ch);
+            for (int i = 0; i < m; ++i) d[i] = std::tanh (d[i] * 2.5f) * 0.6f;
+        }
+
+    Buffer out = withDry (in, m);
+    for (int ch = 0; ch < nc; ++ch) out.addFrom (ch, 0, wet, ch, 0, m, 0.8f);
+    fadeOutTail (out, (int) (0.5 * sr));
+    return out;
+}
+
+Buffer reverbThrow (const Buffer& in, double sr, double bpm, float intensity, bool longTail)
+{
+    const int n = in.getNumSamples(), nc = in.getNumChannels();
+    const int tail = juce::jmin (beatsToSamples (longTail ? 12.0 : 6.0, sr, bpm), (int) (12.0 * sr));
+    const int m = n + tail;
+
+    const auto send = throwSend (in, m, longTail ? 0.55 : 0.65);
+    Buffer sendBuf (nc, m);
+    for (int ch = 0; ch < nc; ++ch)
+        juce::FloatVectorOperations::copy (sendBuf.getWritePointer (ch), send.data(), m);
+
+    // pre-delay de 1/16 para que la palabra se entienda antes de la reverb
+    const int pre = beatsToSamples (0.25, sr, bpm);
+    Buffer delayed (nc, m);
+    delayed.clear();
+    for (int ch = 0; ch < nc; ++ch) delayed.copyFrom (ch, pre, sendBuf, ch, 0, m - pre);
+
+    Buffer wet = reverbWet (delayed, sr, longTail ? 0.97f : 0.9f, 0.35f);
+    staticFilter (wet, sr, true, 350.0);
+    staticFilter (wet, sr, false, 7000.0);
+
+    Buffer out = withDry (in, m);
+    for (int ch = 0; ch < nc; ++ch) out.addFrom (ch, 0, wet, ch, 0, m, 0.25f + 0.4f * intensity);
+    fadeOutTail (out, (int) ((longTail ? 2.0 : 1.0) * sr));
+    return out;
+}
+
+// Pitch shifter de dos cabezales (mantiene la duración)
+Buffer pitchShift (const Buffer& in, double sr, double semis)
+{
+    const int n = in.getNumSamples();
+    const double ratio = std::pow (2.0, semis / 12.0);
+    const double W = 0.06 * sr;
+    Buffer out (in.getNumChannels(), n);
     out.clear();
+    for (int ch = 0; ch < in.getNumChannels(); ++ch)
+    {
+        const auto* src = in.getReadPointer (ch);
+        auto* dst = out.getWritePointer (ch);
+        double phase = 0.0;
+        for (int i = 0; i < n; ++i)
+        {
+            float s = 0.0f;
+            for (int k = 0; k < 2; ++k)
+            {
+                double f = phase + 0.5 * k;
+                f -= std::floor (f);
+                const double d = f * W;
+                const float g = (float) std::pow (std::sin (juce::MathConstants<double>::pi * f), 2.0);
+                s += g * readLinear (src, n, i + W * 0.5 - d);
+            }
+            dst[i] = s;
+            phase += (1.0 - ratio) / W;
+            phase -= std::floor (phase);
+        }
+    }
+    return out;
+}
+
+Buffer longRiser (const Buffer& in, double sr, double bpm, double beats, float intensity)
+{
+    const int n = in.getNumSamples(), nc = in.getNumChannels();
+    const int T = beatsToSamples (beats, sr, bpm);
+    const int L = n + T;
+    const double S = 7.0 + 5.0 * intensity;
+    const int srcLen = (int) (L * std::pow (2.0, S / 12.0)) + (int) sr;
+
+    // congelar la voz dentro de una reverb
+    Buffer pad (juce::jmax (2, nc), srcLen);
+    pad.clear();
+    for (int ch = 0; ch < pad.getNumChannels(); ++ch)
+        pad.copyFrom (ch, 0, in, juce::jmin (ch, nc - 1), 0, n);
+    juce::Reverb r;
+    juce::Reverb::Parameters p;
+    p.roomSize = 0.95f; p.damping = 0.5f; p.wetLevel = 0.6f; p.dryLevel = 0.0f; p.width = 1.0f; p.freezeMode = 0.0f;
+    r.setParameters (p);
+    r.setSampleRate (sr);
+    const int freezeAt = juce::jmax (1, n - (int) (0.15 * sr));
+    r.processStereo (pad.getWritePointer (0), pad.getWritePointer (1), freezeAt);
+    p.freezeMode = 1.0f;
+    r.setParameters (p);
+    r.processStereo (pad.getWritePointer (0) + freezeAt, pad.getWritePointer (1) + freezeAt, srcLen - freezeAt);
+
+    // sube de tono a lo largo de todo el riser
+    std::vector<double> positions;
+    positions.reserve ((size_t) L);
+    double x = 0.0;
+    for (int t = 0; t < L; ++t)
+    {
+        positions.push_back (x);
+        const double q = (double) t / L;
+        x += std::pow (2.0, S * q * q / 12.0);
+    }
+    Buffer swell = resampleAt (pad, positions);
+    for (int i = 0; i < L; ++i)
+    {
+        const float q = (float) i / (float) L;
+        const float g = 0.15f + 0.85f * q * q;
+        for (int ch = 0; ch < swell.getNumChannels(); ++ch) swell.getWritePointer (ch)[i] *= g;
+    }
+    const double top = 600.0 + 2400.0 * intensity;
+    filterSweep (swell, sr, true, [top] (double q) { return 100.0 * std::pow (top / 100.0, q * q); });
+
+    // capa de ruido que crece (el "whoosh")
+    juce::Random rnd (21);
+    Buffer noise (swell.getNumChannels(), L);
+    for (int ch = 0; ch < noise.getNumChannels(); ++ch)
+        for (int i = 0; i < L; ++i)
+        {
+            const float q = (float) i / (float) L;
+            noise.setSample (ch, i, (rnd.nextFloat() * 2.0f - 1.0f) * q * q * q * 0.12f * intensity);
+        }
+    filterSweep (noise, sr, true, [] (double q) { return 400.0 * std::pow (20.0, q); });
+    for (int ch = 0; ch < swell.getNumChannels(); ++ch) swell.addFrom (ch, 0, noise, ch, 0, L);
+
+    Buffer out = withDry (in, L);
+    for (int ch = 0; ch < nc; ++ch) out.addFrom (ch, 0, swell, ch, 0, L, 0.65f);
+    return out;
+}
+
+Buffer travis (const Buffer& in, double sr, double bpm, float intensity, bool adlib)
+{
+    const int n = in.getNumSamples(), nc = in.getNumChannels();
+    const int tail = juce::jmin (beatsToSamples (6.0, sr, bpm), (int) (8.0 * sr));
+    const int m = n + tail;
+
+    Buffer layers (nc, m);
+    layers.clear();
+    Buffer down = pitchShift (in, sr, -12.0);
+    staticFilter (down, sr, false, 3000.0);
+    for (int ch = 0; ch < nc; ++ch) layers.addFrom (ch, 0, down, ch, 0, n, adlib ? 0.55f : 0.45f);
+
+    if (adlib)
+    {
+        Buffer up = pitchShift (in, sr, 12.0);
+        for (int ch = 0; ch < nc; ++ch) layers.addFrom (ch, 0, up, ch, 0, n, 0.35f);
+        staticFilter (layers, sr, true, 300.0);
+        staticFilter (layers, sr, false, 4500.0);
+    }
+    else if (nc >= 2)
+    {
+        // doble con chorus: copias apenas desafinadas, una a cada lado
+        Buffer l = pitchShift (in, sr, 0.15), r = pitchShift (in, sr, -0.15);
+        const int d = (int) (0.018 * sr);
+        layers.addFrom (0, d, l, 0, 0, n, 0.35f);
+        layers.addFrom (1, d, r, 1, 0, n, 0.35f);
+    }
+
+    // envío a reverb oscura y delay ping-pong (voz + capas)
+    Buffer send = withDry (in, m);
+    for (int ch = 0; ch < nc; ++ch) send.addFrom (ch, 0, layers, ch, 0, m);
+    Buffer verb = reverbWet (send, sr, adlib ? 0.93f : 0.9f, 0.7f);
+    staticFilter (verb, sr, true, 250.0);
+    staticFilter (verb, sr, false, 4000.0);
+
+    std::vector<float> mono ((size_t) m, 0.0f);
+    for (int i = 0; i < m; ++i)
+    {
+        float v = 0.0f;
+        for (int ch = 0; ch < nc; ++ch) v += send.getSample (ch, i);
+        mono[(size_t) i] = v / (float) nc;
+    }
+    Buffer echo (nc, m);
+    echo.clear();
+    pingPong (echo, mono, beatsToSamples (adlib ? 0.75 : 1.0, sr, bpm), adlib ? 0.5f : 0.35f);
+    staticFilter (echo, sr, true, 400.0);
+    staticFilter (echo, sr, false, 4000.0);
+
+    const float amt = 0.4f + 0.6f * intensity;
+    Buffer out = withDry (in, m);
     for (int ch = 0; ch < nc; ++ch)
     {
-        out.copyFrom (ch, 0, in, ch, 0, n);
-        out.addFrom (ch, 0, wet, ch, 0, m, 0.8f);
+        out.addFrom (ch, 0, layers, ch, 0, m, amt);
+        out.addFrom (ch, 0, verb, ch, 0, m, 0.25f * amt);
+        out.addFrom (ch, 0, echo, ch, 0, m, 0.2f * amt);
     }
-    fadeOutTail (out, (int) (0.5 * sr));
+    fadeOutTail (out, (int) (1.0 * sr));
+    return out;
+}
+
+Buffer octaveDouble (const Buffer& in, double sr, float intensity, bool up)
+{
+    Buffer layer = pitchShift (in, sr, up ? 12.0 : -12.0);
+    staticFilter (layer, sr, up, up ? 250.0 : 3500.0); // agudas: quita graves; graves: quita agudos
+    Buffer out;
+    out.makeCopyOf (in);
+    for (int ch = 0; ch < out.getNumChannels(); ++ch)
+        out.addFrom (ch, 0, layer, ch, 0, out.getNumSamples(), 0.25f + 0.6f * intensity);
     return out;
 }
 
@@ -377,20 +591,38 @@ Buffer radio (const Buffer& in, double sr, float intensity)
 //==============================================================================
 const std::vector<Preset>& getPresets()
 {
+    using T = EffectType;
+    static const char* cut   = "STUTTER Y CORTES";
+    static const char* rise  = "RISERS";
+    static const char* thr   = "THROWS";
+    static const char* style = "ESTILO Y CAPAS";
     static const std::vector<Preset> presets {
-        { "Stutter 1/8",                 EffectType::Stutter,      0.5,  0.5f },
-        { "Stutter 1/16",                EffectType::Stutter,      0.25, 0.6f },
-        { "Stutter Build (acelerado)",   EffectType::StutterBuild, 0.5,  0.7f },
-        { "Riser suave",                 EffectType::Riser,        1.0,  0.35f },
-        { "Riser al drop",               EffectType::Riser,        1.0,  1.0f },
-        { "Reverse Swell",               EffectType::ReverseSwell, 1.0,  0.5f },
-        { "Reverso",                     EffectType::Reverse,      1.0,  0.5f },
-        { "Tape Stop",                   EffectType::TapeStop,     1.0,  0.5f },
-        { "Gate 1/16",                   EffectType::Gate,         0.25, 0.9f },
-        { "Gate 1/8",                    EffectType::Gate,         0.5,  0.9f },
-        { "Echo Throw 1/8 punteado",     EffectType::EchoThrow,    0.75, 0.6f },
-        { "Echo Throw 1/4",              EffectType::EchoThrow,    1.0,  0.6f },
-        { "Radio / Tel\xc3\xa9" "fono",  EffectType::Radio,        1.0,  0.5f },
+        { "Stutter 1/8",                    cut,   T::Stutter,      0.5,  0.5f },
+        { "Stutter 1/16",                   cut,   T::Stutter,      0.25, 0.6f },
+        { "Stutter Build (acelerado)",      cut,   T::StutterBuild, 0.5,  0.7f },
+        { "Gate 1/16",                      cut,   T::Gate,         0.25, 0.9f },
+        { "Gate 1/8",                       cut,   T::Gate,         0.5,  0.9f },
+        { "Tape Stop",                      cut,   T::TapeStop,     1.0,  0.5f },
+        { "Reverso",                        cut,   T::Reverse,      1.0,  0.5f },
+
+        { "Riser corto",                    rise,  T::Riser,        1.0,  0.6f },
+        { "Riser largo 1 comp\xc3\xa1s",    rise,  T::LongRiser,    4.0,  0.6f },
+        { "Riser largo 2 compases",         rise,  T::LongRiser,    8.0,  0.7f },
+        { "Riser largo 4 compases",         rise,  T::LongRiser,    16.0, 0.8f },
+        { "Reverse Swell",                  rise,  T::ReverseSwell, 1.0,  0.5f },
+
+        { "Reverb Throw corto",             thr,   T::ReverbThrow,  1.0,  0.5f, 0 },
+        { "Reverb Throw largo",             thr,   T::ReverbThrow,  1.0,  0.6f, 1 },
+        { "Delay Throw 1/8 punteado",       thr,   T::DelayThrow,   0.75, 0.6f, 0 },
+        { "Delay Throw 1/4",                thr,   T::DelayThrow,   1.0,  0.6f, 0 },
+        { "Delay Throw 1/2",                thr,   T::DelayThrow,   2.0,  0.5f, 0 },
+        { "Delay Throw filtrado",           thr,   T::DelayThrow,   0.75, 0.6f, 1 },
+
+        { "Estilo Travis: Space",           style, T::TravisSpace,  1.0,  0.5f },
+        { "Estilo Travis: Adlib",           style, T::TravisAdlib,  1.0,  0.5f },
+        { "Octava abajo (doble)",           style, T::OctaveDouble, 1.0,  0.5f, 0 },
+        { "Octava arriba (doble)",          style, T::OctaveDouble, 1.0,  0.4f, 1 },
+        { "Radio / Tel\xc3\xa9" "fono",     style, T::Radio,        1.0,  0.5f },
     };
     return presets;
 }
@@ -408,22 +640,45 @@ RenderResult render (const juce::AudioBuffer<float>& phrase, double sr, double b
     intensity = juce::jlimit (0.0f, 1.0f, intensity);
     if (bpm <= 0.0) bpm = 120.0;
     int lead = 0;
+    bool separable = false; // ¿el resultado es "voz original + efecto"?
 
+    using T = EffectType;
     switch (preset.type)
     {
-        case EffectType::Stutter:      result.audio = stutter (phrase, sr, bpm, preset.division, intensity, lead); break;
-        case EffectType::StutterBuild: result.audio = stutterBuild (phrase, sr, bpm, preset.division, intensity); break;
-        case EffectType::Riser:        result.audio = riser (phrase, sr, intensity); break;
-        case EffectType::ReverseSwell: result.audio = reverseSwell (phrase, sr, bpm, preset.division, intensity, lead); break;
-        case EffectType::Reverse:      result.audio = reverse (phrase); break;
-        case EffectType::TapeStop:     result.audio = tapeStop (phrase, intensity); break;
-        case EffectType::Gate:         result.audio = gate (phrase, sr, bpm, preset.division, intensity); break;
-        case EffectType::EchoThrow:    result.audio = echoThrow (phrase, sr, bpm, preset.division, intensity); break;
-        case EffectType::Radio:        result.audio = radio (phrase, sr, intensity); break;
+        case T::Stutter:      result.audio = stutter (phrase, sr, bpm, preset.beats, intensity, lead); break;
+        case T::StutterBuild: result.audio = stutterBuild (phrase, sr, bpm, preset.beats, intensity); break;
+        case T::Gate:         result.audio = gate (phrase, sr, bpm, preset.beats, intensity); break;
+        case T::TapeStop:     result.audio = tapeStop (phrase, intensity); break;
+        case T::Reverse:      result.audio = reverse (phrase); break;
+        case T::Riser:        result.audio = riser (phrase, sr, intensity); break;
+        case T::LongRiser:    result.audio = longRiser (phrase, sr, bpm, preset.beats, intensity); separable = true; break;
+        case T::ReverseSwell: result.audio = reverseSwell (phrase, sr, bpm, preset.beats, intensity, lead); separable = true; break;
+        case T::ReverbThrow:  result.audio = reverbThrow (phrase, sr, bpm, intensity, preset.variant == 1); separable = true; break;
+        case T::DelayThrow:   result.audio = delayThrow (phrase, sr, bpm, preset.beats, intensity, preset.variant == 1); separable = true; break;
+        case T::TravisSpace:  result.audio = travis (phrase, sr, bpm, intensity, false); separable = true; break;
+        case T::TravisAdlib:  result.audio = travis (phrase, sr, bpm, intensity, true); separable = true; break;
+        case T::OctaveDouble: result.audio = octaveDouble (phrase, sr, intensity, preset.variant == 1); separable = true; break;
+        case T::Radio:        result.audio = radio (phrase, sr, intensity); break;
     }
 
-    fadeEdges (result.audio, (int) (0.002 * sr));
-    preventClipping (result.audio);
+    // Solo efecto = resultado menos la voz original en su misma posición
+    if (separable)
+    {
+        result.wet.makeCopyOf (result.audio);
+        const int len = juce::jmin (phrase.getNumSamples(), result.wet.getNumSamples() - lead);
+        for (int ch = 0; ch < result.wet.getNumChannels(); ++ch)
+            result.wet.addFrom (ch, lead, phrase, juce::jmin (ch, phrase.getNumChannels() - 1), 0, len, -1.0f);
+    }
+
+    const int edge = (int) (0.002 * sr);
+    fadeEdges (result.audio, edge);
+    const float peak = result.audio.getMagnitude (0, result.audio.getNumSamples());
+    if (peak > 0.98f) result.audio.applyGain (0.98f / peak);
+    if (result.hasWetOnly())
+    {
+        fadeEdges (result.wet, edge);
+        preventClipping (result.wet);
+    }
     result.leadInSamples = lead;
     return result;
 }

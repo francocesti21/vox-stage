@@ -55,6 +55,7 @@ public:
     // Estado de la interfaz (se guarda con el proyecto)
     int presetIndex = 0;
     float intensity = 0.5f;
+    bool wetOnly = false;
 
 private:
     juce::AudioBuffer<float> capture;

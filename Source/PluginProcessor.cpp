@@ -155,6 +155,7 @@ void VoxFXProcessor::getStateInformation (juce::MemoryBlock& destData)
     juce::ValueTree state ("VOXFX21");
     state.setProperty ("preset", presetIndex, nullptr);
     state.setProperty ("intensity", intensity, nullptr);
+    state.setProperty ("wetOnly", wetOnly, nullptr);
     juce::MemoryOutputStream stream (destData, false);
     state.writeToStream (stream);
 }
@@ -166,6 +167,7 @@ void VoxFXProcessor::setStateInformation (const void* data, int sizeInBytes)
     {
         presetIndex = (int) state.getProperty ("preset", 0);
         intensity = (float) (double) state.getProperty ("intensity", 0.5);
+        wetOnly = (bool) state.getProperty ("wetOnly", false);
     }
 }
 

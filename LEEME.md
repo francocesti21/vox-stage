@@ -2,10 +2,15 @@
 
 Graba una frase de tu voz, eliges un preset y arrastras el audio procesado directo a la playlist de FL Studio.
 
-## Presets
-Stutter 1/8 · Stutter 1/16 · Stutter Build (acelerado) · Riser suave · Riser al drop · Reverse Swell · Reverso · Tape Stop · Gate 1/16 · Gate 1/8 · Echo Throw 1/8 punteado · Echo Throw 1/4 · Radio / Teléfono
+## Presets (23)
+- **Stutter y cortes:** Stutter 1/8 · Stutter 1/16 · Stutter Build (acelerado) · Gate 1/16 · Gate 1/8 · Tape Stop · Reverso
+- **Risers:** Riser corto · Riser largo 1, 2 y 4 compases · Reverse Swell
+- **Throws:** Reverb Throw corto y largo · Delay Throw 1/8 punteado, 1/4, 1/2 y filtrado
+- **Estilo y capas:** Estilo Travis: Space · Estilo Travis: Adlib · Octava abajo (doble) · Octava arriba (doble) · Radio / Teléfono
 
 Todos se sincronizan al BPM de tu proyecto. La perilla **Intensidad** controla cuánto efecto aplica cada preset.
+
+**Completo / Solo efecto:** en throws, risers largos, Reverse Swell, estilo Travis y octavas puedes imprimir solo el efecto (la reverb, el delay, la capa) sin tu voz. En stutter, gate, tape stop, reverso, riser corto y radio el efecto *es* la voz transformada, así que solo existe Completo.
 
 ---
 
@@ -36,16 +41,30 @@ Todos se sincronizan al BPM de tu proyecto. La perilla **Intensidad** controla c
 
 ## 2. Cómo se usa en FL Studio
 
-1. Pon **VOX FX 21** en un slot del mixer de tu pista de voz. El plugin no cambia el sonido de la pista: solo escucha.
-2. Pulsa **GRABAR** (dice "ESPERANDO PLAY…"), pon el cursor un poco antes de la frase y dale Play. Para cuando termine. La onda aparece en la pantalla.
-   - También puedes **soltar un WAV** sobre el plugin, por ejemplo desde el navegador de FL.
-3. **Arrastra sobre la onda** para elegir la frase o la palabra. Doble clic selecciona todo. Si activas *Ajustar a la grilla*, la selección cae en semicorcheas.
-4. Elige el preset con **< >**, ajusta la **Intensidad** y pulsa **APLICAR EFECTO**.
-5. Pulsa **ESCUCHAR** para oír el resultado. Después **arrastra la onda de RESULTADO a la playlist**.
-   - Si el preset empieza antes que la frase (Stutter, Reverse Swell), te dice cuántos tiempos antes poner el clip. La línea **FRASE** marca dónde entra.
-   - Cada resultado se guarda como WAV de 24 bits en `Música/VOX FX 21`. El botón **CARPETA** la abre por si el arrastre falla.
+### Armado en tu template (una sola vez)
+1. Pon **VOX FX 21 en el último slot de tu bus de Voces**. No cambia el sonido: solo escucha la voz ya mezclada (con tu autotune y tu cadena).
+2. Crea una pista en el playlist llamada **FX Lab**, con su propio canal del mixer, también llamado **FX Lab**, enviado al bus de Voces. Ahí van los efectos impresos, sin chocar con la voz principal.
 
-**Tip:** pon el efecto en una pista aparte y deja la voz original sin tocar. Así combinas, por ejemplo, la frase limpia con un Echo Throw en la última palabra.
+> No pongas el plugin en el canal FX Lab mandándole la voz por envío: como el plugin deja pasar el audio, la voz sonaría duplicada.
+
+### Imprimir un efecto
+1. Pon en **solo** la pista de voz que quieres capturar (por ejemplo, la principal).
+2. Abre VOX FX 21 desde el bus de Voces, pulsa **GRABAR** ("ESPERANDO PLAY…"), dale Play un poco antes de la frase y para cuando termine.
+3. **Arrastra sobre la onda** para elegir la frase o la palabra. Doble clic selecciona todo.
+4. Elige el preset con **< >** (o abre la lista), ajusta la **Intensidad** y elige **Completo** o **Solo efecto**.
+5. **APLICAR EFECTO** → **ESCUCHAR** → **arrastra la onda de RESULTADO a la pista FX Lab**, alineada con la frase.
+   - Si el preset empieza antes de la frase (Stutter, Reverse Swell), te dice cuántos tiempos antes poner el clip. La línea **FRASE** marca dónde entra.
+   - Los risers largos terminan justo donde acaba el clip: haz coincidir el final con el drop.
+6. Quita el solo y listo.
+
+Cada resultado se guarda como WAV de 24 bits en `Música/VOX FX 21`. El botón **CARPETA** la abre por si el arrastre falla.
+
+## 3. Actualizar el plugin
+Cuando Claude te avise que subió una versión nueva:
+```
+cd ~/CLAUDE/PLUGINS/VOXFX21 && git pull && cmake --build build --config Release -j8
+```
+Después cierra y vuelve a abrir FL Studio.
 
 ## Archivos del proyecto
 - `Source/Effects.cpp`: el motor de los efectos. Aquí se agregan presets nuevos (lista `getPresets()`).
