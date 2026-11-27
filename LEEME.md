@@ -52,6 +52,8 @@ Todos se sincronizan al BPM de tu proyecto. La perilla **Intensidad** controla c
 2. Abre VOX FX 21 desde el bus de Voces, pulsa **GRABAR** ("ESPERANDO PLAY…"), dale Play un poco antes de la frase y para cuando termine.
 3. **Arrastra sobre la onda** para elegir la frase o la palabra. Doble clic selecciona todo.
 4. Elige el preset con **< >** (o abre la lista), ajusta la **Intensidad** y elige **Completo** o **Solo efecto**.
+   - En los throws, el efecto cubre toda la selección: selecciona solo la palabra que quieres lanzar.
+   - Si la voz original sigue sonando en su pista, usa **Solo efecto**. Con **Completo** el clip trae tu voz otra vez y sonaría duplicada.
 5. **APLICAR EFECTO** → **ESCUCHAR** → **arrastra la onda de RESULTADO a la pista FX Lab**, alineada con la frase.
    - Si el preset empieza antes de la frase (Stutter, Reverse Swell), te dice cuántos tiempos antes poner el clip. La línea **FRASE** marca dónde entra.
    - Los risers largos terminan justo donde acaba el clip: haz coincidir el final con el drop.

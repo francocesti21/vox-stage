@@ -305,13 +305,13 @@ Buffer gate (const Buffer& in, double sr, double bpm, double div, float intensit
     return out;
 }
 
-// Envío que se abre en la última parte de la frase (la última palabra)
-std::vector<float> throwSend (const Buffer& in, int totalLen, double startFrac)
+// Envío al efecto: cubre toda la selección (elige justo la palabra que quieres lanzar)
+std::vector<float> throwSend (const Buffer& in, int totalLen, double sr)
 {
     const int n = in.getNumSamples(), nc = in.getNumChannels();
     std::vector<float> send ((size_t) totalLen, 0.0f);
-    const int s0 = (int) (n * startFrac);
-    const int ramp = juce::jmax (1, (n - s0) / 3);
+    const int s0 = 0;
+    const int ramp = juce::jmax (1, (int) (0.005 * sr));
     for (int i = s0; i < n; ++i)
     {
         float v = 0.0f;
@@ -358,7 +358,7 @@ Buffer delayThrow (const Buffer& in, double sr, double bpm, double div, float in
     const int tail = juce::jmin (beatsToSamples (8.0, sr, bpm), (int) (10.0 * sr));
     const int m = n + tail;
 
-    const auto send = throwSend (in, m, 0.6);
+    const auto send = throwSend (in, m, sr);
     Buffer wet (nc, m);
     wet.clear();
     pingPong (wet, send, D, fb);
@@ -372,7 +372,7 @@ Buffer delayThrow (const Buffer& in, double sr, double bpm, double div, float in
         }
 
     Buffer out = withDry (in, m);
-    for (int ch = 0; ch < nc; ++ch) out.addFrom (ch, 0, wet, ch, 0, m, 0.8f);
+    for (int ch = 0; ch < nc; ++ch) out.addFrom (ch, 0, wet, ch, 0, m, 0.55f);
     fadeOutTail (out, (int) (0.5 * sr));
     return out;
 }
@@ -383,13 +383,12 @@ Buffer reverbThrow (const Buffer& in, double sr, double bpm, float intensity, bo
     const int tail = juce::jmin (beatsToSamples (longTail ? 12.0 : 6.0, sr, bpm), (int) (12.0 * sr));
     const int m = n + tail;
 
-    const auto send = throwSend (in, m, longTail ? 0.55 : 0.65);
+    const auto send = throwSend (in, m, sr);
     Buffer sendBuf (nc, m);
     for (int ch = 0; ch < nc; ++ch)
         juce::FloatVectorOperations::copy (sendBuf.getWritePointer (ch), send.data(), m);
 
-    // pre-delay de 1/16 para que la palabra se entienda antes de la reverb
-    const int pre = beatsToSamples (0.25, sr, bpm);
+    const int pre = 0; // sin pre-delay: la reverb entra junto con la palabra
     Buffer delayed (nc, m);
     delayed.clear();
     for (int ch = 0; ch < nc; ++ch) delayed.copyFrom (ch, pre, sendBuf, ch, 0, m - pre);
@@ -399,7 +398,7 @@ Buffer reverbThrow (const Buffer& in, double sr, double bpm, float intensity, bo
     staticFilter (wet, sr, false, 7000.0);
 
     Buffer out = withDry (in, m);
-    for (int ch = 0; ch < nc; ++ch) out.addFrom (ch, 0, wet, ch, 0, m, 0.25f + 0.4f * intensity);
+    for (int ch = 0; ch < nc; ++ch) out.addFrom (ch, 0, wet, ch, 0, m, 0.18f + 0.3f * intensity);
     fadeOutTail (out, (int) ((longTail ? 2.0 : 1.0) * sr));
     return out;
 }
@@ -474,7 +473,7 @@ Buffer longRiser (const Buffer& in, double sr, double bpm, double beats, float i
     for (int i = 0; i < L; ++i)
     {
         const float q = (float) i / (float) L;
-        const float g = 0.15f + 0.85f * q * q;
+        const float g = 0.45f + 0.55f * q * q; // el efecto se oye desde el inicio y crece
         for (int ch = 0; ch < swell.getNumChannels(); ++ch) swell.getWritePointer (ch)[i] *= g;
     }
     const double top = 600.0 + 2400.0 * intensity;
@@ -493,7 +492,7 @@ Buffer longRiser (const Buffer& in, double sr, double bpm, double beats, float i
     for (int ch = 0; ch < swell.getNumChannels(); ++ch) swell.addFrom (ch, 0, noise, ch, 0, L);
 
     Buffer out = withDry (in, L);
-    for (int ch = 0; ch < nc; ++ch) out.addFrom (ch, 0, swell, ch, 0, L, 0.65f);
+    for (int ch = 0; ch < nc; ++ch) out.addFrom (ch, 0, swell, ch, 0, L, 0.5f);
     return out;
 }
 
