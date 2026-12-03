@@ -423,7 +423,7 @@ void WaveformView::mouseDoubleClick (const juce::MouseEvent&)
 //==============================================================================
 namespace
 {
-constexpr int baseW = 320, baseH = 440; // vertical y angosto
+constexpr int baseW = 344, baseH = 490; // vertical y angosto
 
 
 juce::String presetLabel (const VoxFXProcessor& p)
@@ -816,11 +816,11 @@ void VoxFXEditor::paint (juce::Graphics& g)
 
     g.setFont (font (10.0f, true, 0.1f));
     g.setColour (text);
-    g.drawText ("EFECTO", fxCard.getX() + 10, fxCard.getY() + 7, 100, 13, juce::Justification::centredLeft);
-    g.drawText ("RESULTADO", resCard.getX() + 10, resCard.getY() + 7, 120, 13, juce::Justification::centredLeft);
+    g.drawText ("EFECTO", fxCard.getX() + 12, fxCard.getY() + 9, 100, 13, juce::Justification::centredLeft);
+    g.drawText ("RESULTADO", resCard.getX() + 12, resCard.getY() + 9, 120, 13, juce::Justification::centredLeft);
     g.setColour (textDim);
     g.setFont (font (10.0f));
-    g.drawText (u8 ("Arrastra la onda a FL"), resCard.getRight() - 150, resCard.getY() + 7, 140, 13, juce::Justification::centredRight);
+    g.drawText (u8 ("Arrastra la onda a FL"), resCard.getRight() - 152, resCard.getY() + 9, 140, 13, juce::Justification::centredRight);
 
     // Perillas: nombre y valor al costado
     const auto& preset = voxfx::getPresets()[(size_t) proc.presetIndex];
@@ -847,51 +847,51 @@ void VoxFXEditor::paint (juce::Graphics& g)
 
 void VoxFXEditor::resized()
 {
-    auto area = juce::Rectangle<int> (0, 0, baseW, baseH).reduced (10, 0);
+    auto area = juce::Rectangle<int> (0, 0, baseW, baseH).reduced (14, 0);
 
     // Cabecera: logo, PRESETS, deshacer y tamaño
-    header = area.removeFromTop (42);
-    auto h = header.reduced (0, 9);
-    h.removeFromLeft (118);
-    sizeButton.setBounds (h.removeFromRight (46));
-    h.removeFromRight (4);
-    undoButton.setBounds (h.removeFromRight (28));
-    h.removeFromRight (4);
+    header = area.removeFromTop (48);
+    auto h = header.reduced (0, 11);
+    h.removeFromLeft (124);
+    sizeButton.setBounds (h.removeFromRight (48));
+    h.removeFromRight (6);
+    undoButton.setBounds (h.removeFromRight (30));
+    h.removeFromRight (6);
     presetButton.setBounds (h);
 
     // Grabación: franja delgada arriba
-    recCard = area.removeFromTop (116);
-    auto r = recCard.reduced (8);
-    auto row = r.removeFromTop (22);
-    recordButton.setBounds (row.removeFromLeft (112));
-    row.removeFromLeft (5);
-    clearButton.setBounds (row.removeFromLeft (70));
-    row.removeFromLeft (6);
+    recCard = area.removeFromTop (128);
+    auto r = recCard.reduced (11);
+    auto row = r.removeFromTop (23);
+    recordButton.setBounds (row.removeFromLeft (116));
+    row.removeFromLeft (7);
+    clearButton.setBounds (row.removeFromLeft (74));
+    row.removeFromLeft (10);
     snapToggle.setBounds (row);
-    r.removeFromTop (6);
+    r.removeFromTop (9);
     sourceView.setBounds (r);
 
     // Efecto: MIX y LARGO con el valor al costado, y el modo
-    area.removeFromTop (8);
-    fxCard = area.removeFromTop (124);
-    auto f = fxCard.reduced (8).withTrimmedTop (16);
-    auto modeRow = f.removeFromBottom (22);
-    fullButton.setBounds (modeRow.removeFromLeft (modeRow.getWidth() / 2).reduced (2, 0));
-    wetButton.setBounds (modeRow.reduced (2, 0));
-    f.removeFromBottom (4);
+    area.removeFromTop (12);
+    fxCard = area.removeFromTop (138);
+    auto f = fxCard.reduced (11).withTrimmedTop (18);
+    auto modeRow = f.removeFromBottom (24);
+    fullButton.setBounds (modeRow.removeFromLeft (modeRow.getWidth() / 2).reduced (3, 0));
+    wetButton.setBounds (modeRow.reduced (3, 0));
+    f.removeFromBottom (8);
     intensityArea = f.removeFromLeft (f.getWidth() / 2);
     lengthArea = f;
-    intensity.setBounds (intensityArea.withWidth (56).withSizeKeepingCentre (56, 56));
-    lengthKnob.setBounds (lengthArea.withWidth (56).withSizeKeepingCentre (56, 56));
+    intensity.setBounds (intensityArea.withWidth (58).withSizeKeepingCentre (58, 58));
+    lengthKnob.setBounds (lengthArea.withWidth (58).withSizeKeepingCentre (58, 58));
 
     // Resultado: abajo
-    area.removeFromTop (8);
-    resCard = area.removeFromTop (136);
-    auto rs = resCard.reduced (8).withTrimmedTop (16);
-    auto bottomRow = rs.removeFromBottom (24);
-    playButton.setBounds (bottomRow.removeFromLeft (104));
-    bottomRow.removeFromLeft (8);
+    area.removeFromTop (12);
+    resCard = area.removeFromTop (150);
+    auto rs = resCard.reduced (11).withTrimmedTop (18);
+    auto bottomRow = rs.removeFromBottom (25);
+    playButton.setBounds (bottomRow.removeFromLeft (108));
+    bottomRow.removeFromLeft (10);
     infoLabel.setBounds (bottomRow);
-    rs.removeFromBottom (6);
+    rs.removeFromBottom (9);
     resultView.setBounds (rs);
 }
