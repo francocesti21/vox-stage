@@ -1,4 +1,4 @@
-# VOX FX 21: efectos vocales rápidos (VST3 / AU)
+# VOX STAGE: efectos vocales rápidos (VST3 / AU)
 
 Graba una frase de tu voz, eliges un preset y arrastras el audio procesado directo a la playlist de FL Studio.
 
@@ -34,31 +34,31 @@ Todos se sincronizan al BPM de tu proyecto. La perilla **Intensidad** controla c
    cmake --build build --config Release -j8
    ```
    La primera vez descarga JUCE (el framework del plugin) y tarda varios minutos. Al terminar, el plugin se copia solo a:
-   - `~/Library/Audio/Plug-Ins/VST3/VOX FX 21.vst3`
-   - `~/Library/Audio/Plug-Ins/Components/VOX FX 21.component` (AU, para Logic o Ableton)
+   - `~/Library/Audio/Plug-Ins/VST3/VOX STAGE.vst3`
+   - `~/Library/Audio/Plug-Ins/Components/VOX STAGE.component` (AU, para Logic o Ableton)
 
-4. **FL Studio.** Ve a *Options → Manage plugins → Find installed plugins*. Busca **VOX FX 21** y márcalo con la estrella para tenerlo a mano.
+4. **FL Studio.** Ve a *Options → Manage plugins → Find installed plugins*. Busca **VOX STAGE** y márcalo con la estrella para tenerlo a mano.
 
 ## 2. Cómo se usa en FL Studio
 
 ### Armado en tu template (una sola vez)
-1. Pon **VOX FX 21 en el último slot de tu bus de Voces**. No cambia el sonido: solo escucha la voz ya mezclada (con tu autotune y tu cadena).
+1. Pon **VOX STAGE en el último slot de tu bus de Voces**. No cambia el sonido: solo escucha la voz ya mezclada (con tu autotune y tu cadena).
 2. Crea una pista en el playlist llamada **FX Lab**, con su propio canal del mixer, también llamado **FX Lab**, enviado al bus de Voces. Ahí van los efectos impresos, sin chocar con la voz principal.
 
 > No pongas el plugin en el canal FX Lab mandándole la voz por envío: como el plugin deja pasar el audio, la voz sonaría duplicada.
 
 ### Imprimir un efecto
 1. Pon en **solo** la pista de voz que quieres capturar (por ejemplo, la principal).
-2. Abre VOX FX 21 desde el bus de Voces, pulsa **GRABAR** ("ESPERANDO PLAY…"), dale Play un poco antes de la frase y para cuando termine. El efecto se aplica solo al terminar.
+2. Abre VOX STAGE desde el bus de Voces, pulsa **GRABAR** ("ESPERANDO PLAY…"), dale Play un poco antes de la frase y para cuando termine. El efecto se aplica solo al terminar.
 3. **Elige la parte:** arrastra sobre la onda para seleccionar. Para corregirla, **arrastra los bordes** (inicio o fin); no hace falta marcar de nuevo. Doble clic selecciona todo. **GRILLA** ajusta la selección a semicorcheas.
-4. **PRESETS** (arriba) abre la lista por categorías. Ajusta **INTENSIDAD** y **LARGO** (cuánto dura el swell, el riser o la cola; doble clic en una perilla la vuelve al centro) y elige **COMPLETO** o **SOLO EFECTO**. Cada cambio se aplica solo.
+4. **PRESETS** (arriba) abre la lista por categorías y después muestra el nombre del preset elegido. Ajusta **MIX** (cuánto efecto) y **LARGO** (de 50 ms a 3 s: cuánto dura el swell, el riser o la cola) y elige **COMPLETO** o **SOLO EFECTO**. Cada cambio se aplica solo.
 5. **ESCUCHAR** y después **arrastra la onda de RESULTADO a la pista FX Lab**, alineada con la frase.
    - Si el preset empieza antes de la frase (Stutter, Reverse Swell), te dice cuántos tiempos antes poner el clip. La línea **FRASE** marca dónde entra.
    - Los risers largos terminan justo donde acaba el clip: haz coincidir el final con el drop.
-6. **DESHACER** vuelve atrás el último cambio (selección, preset, perillas o modo).
+6. **↶** (arriba) deshace el último cambio (selección, preset, perillas o modo).
 7. El botón de **%** cambia el tamaño de la ventana (75, 100 o 125 %).
 
-Al arrastrar, el resultado se guarda como WAV de 24 bits en `Música/VOX FX 21`.
+Al arrastrar, el resultado se guarda como WAV de 24 bits en `Música/VOX STAGE`.
 
 ## 3. Actualizar el plugin
 Cuando Claude te avise que subió una versión nueva:
