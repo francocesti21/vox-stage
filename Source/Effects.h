@@ -55,7 +55,7 @@ struct RenderResult
     bool hasWetOnly() const { return wet.getNumSamples() > 0; }
 };
 
-// length (0..1, 0.5 = normal): cuánto dura lo que el efecto agrega (swell, riser, colas)
+// length (0..1): LARGO, de 50 ms a 3 s (ver lengthSeconds)
 RenderResult render (const juce::AudioBuffer<float>& phrase, double sampleRate, double bpm,
                      const Preset& preset, float intensity, float length = 0.5f);
 
@@ -64,13 +64,16 @@ inline bool supportsLength (EffectType t)
 {
     switch (t)
     {
-        case EffectType::Riser: case EffectType::LongRiser: case EffectType::ReverseSwell:
+        case EffectType::Riser: case EffectType::ReverseSwell:
         case EffectType::ReverbThrow: case EffectType::DelayThrow: case EffectType::TravisSpace:
         case EffectType::TravisAdlib: return true;
         default: return false;
     }
 }
 
-// LARGO en tiempos para mostrarlo en la interfaz (0 si no aplica)
-double lengthInBeats (const Preset& preset, float length);
+// LARGO: perilla 0..1 <-> segundos (50 ms a 3 s, curva exponencial)
+double lengthSeconds (float knob);
+float knobForSeconds (double seconds);
+// Largo por defecto de cada efecto, en segundos
+double defaultSeconds (const Preset& preset);
 } // namespace voxfx

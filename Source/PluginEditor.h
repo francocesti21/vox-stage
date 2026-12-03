@@ -8,17 +8,18 @@ namespace vox
 // Paleta BACKSTAGE: negro profundo + rojo medio fuerte
 namespace colours
 {
-    const juce::Colour bg0       { 0xff07070a };
-    const juce::Colour bg1       { 0xff0e0e12 };
-    const juce::Colour panel     { 0xff141419 };
-    const juce::Colour panelHi   { 0xff1d1d23 };
-    const juce::Colour edge      { 0xff2a2a32 };
-    const juce::Colour screen    { 0xff050507 };
-    const juce::Colour text      { 0xffececf1 };
-    const juce::Colour textDim   { 0xff85858f };
-    const juce::Colour red       { 0xffee2a3c };
-    const juce::Colour redDeep   { 0xff9c0f22 };
-    const juce::Colour coral     { 0xffff5a3d };
+    // BACKSTAGE: negro + naranja
+    const juce::Colour bg0       { 0xff080706 };
+    const juce::Colour bg1       { 0xff0f0d0c };
+    const juce::Colour panel     { 0xff161312 };
+    const juce::Colour panelHi   { 0xff201c1a };
+    const juce::Colour edge      { 0xff2e2926 };
+    const juce::Colour screen    { 0xff060505 };
+    const juce::Colour text      { 0xfff3eeea };
+    const juce::Colour textDim   { 0xff8f8580 };
+    const juce::Colour red       { 0xfff2470f };   // naranja BACKSTAGE (acento principal)
+    const juce::Colour redDeep   { 0xffa02a06 };
+    const juce::Colour coral     { 0xffff8a3d };
 }
 
 class LookAndFeel : public juce::LookAndFeel_V4

@@ -423,13 +423,12 @@ void WaveformView::mouseDoubleClick (const juce::MouseEvent&)
 //==============================================================================
 namespace
 {
-constexpr int baseW = 360, baseH = 640; // vertical, proporción 9:16
+constexpr int baseW = 320, baseH = 540; // vertical y angosto
 
-const char* const mixLabel = "\xc2\xb7";
 
-juce::String presetLabel (int index)
+juce::String presetLabel (const VoxFXProcessor& p)
 {
-    return u8 ("PRESETS  ") + u8 (mixLabel) + "  " + u8 (voxfx::getPresets()[(size_t) index].name) + u8 ("  ▾");
+    return (p.presetChosen ? u8 (voxfx::getPresets()[(size_t) p.presetIndex].name) : juce::String ("PRESETS")) + u8 ("  ▾");
 }
 } // namespace
 
@@ -454,7 +453,8 @@ VoxFXEditor::VoxFXEditor (VoxFXProcessor& p) : AudioProcessorEditor (&p), proc (
     snapToggle.onClick = [this] { sourceView.setSnap (snapToggle.getToggleState()); };
 
     presetButton.onClick = [this] { showPresetMenu(); };
-    undoButton.setButtonText (u8 ("↶  DESHACER"));
+    undoButton.setButtonText (u8 ("↶"));
+    undoButton.setTooltip ("Deshacer");
     undoButton.onClick = [this] { undo(); };
     sizeButton.onClick = [this] { showSizeMenu(); };
 
@@ -518,6 +518,7 @@ VoxFXEditor::VoxFXEditor (VoxFXProcessor& p) : AudioProcessorEditor (&p), proc (
         sourceView.update (proc.getCaptureLength());
         const int len = proc.getCaptureLength();
         sourceView.setSelection ({ len / 5, len * 3 / 4 });
+        proc.presetChosen = true;
         selectPreset (juce::SystemStats::getEnvironmentVariable ("VOXFX_PRESET", "1").getIntValue());
         proc.wetOnly = juce::SystemStats::getEnvironmentVariable ("VOXFX_WET", "0") == "1";
         updateControls();
@@ -584,6 +585,7 @@ void VoxFXEditor::showPresetMenu()
     {
         if (r <= 0 || r - 1 == proc.presetIndex) return;
         pushUndo();
+        proc.presetChosen = true;
         selectPreset (r - 1);
     });
 }
@@ -607,9 +609,10 @@ void VoxFXEditor::selectPreset (int index)
     const auto& preset = voxfx::getPresets()[(size_t) index];
     proc.presetIndex = index;
     intensity.setValue (preset.defaultIntensity, juce::dontSendNotification);
-    lengthKnob.setValue (0.5, juce::dontSendNotification);
+    const float len = voxfx::knobForSeconds (voxfx::defaultSeconds (preset));
+    lengthKnob.setValue (len, juce::dontSendNotification);
     proc.intensity = preset.defaultIntensity;
-    proc.length = 0.5f;
+    proc.length = len;
     updateControls();
     markDirty();
 }
@@ -624,7 +627,7 @@ void VoxFXEditor::setWetOnly (bool wet)
 void VoxFXEditor::updateControls()
 {
     const auto& preset = voxfx::getPresets()[(size_t) proc.presetIndex];
-    presetButton.setButtonText (presetLabel (proc.presetIndex));
+    presetButton.setButtonText (presetLabel (proc));
     const bool canWet = voxfx::supportsWetOnly (preset.type);
     const bool wet = proc.wetOnly && canWet;
     fullButton.setToggleState (! wet, juce::dontSendNotification);
@@ -758,15 +761,15 @@ void VoxFXEditor::applyEffect()
 
 juce::File VoxFXEditor::writeResultFile()
 {
-    // El WAV se crea recién al arrastrar (uno por resultado), en Música/VOX FX 21
+    // El WAV se crea recién al arrastrar (uno por resultado), en Música/VOX STAGE
     if (! hasRendered) return {};
     if (writtenVersion == renderVersion && lastFile.existsAsFile()) return lastFile;
 
     const auto& preset = voxfx::getPresets()[(size_t) proc.presetIndex];
-    auto dir = juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("VOX FX 21");
+    auto dir = juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("VOX STAGE");
     dir.createDirectory();
     const bool wet = proc.wetOnly && voxfx::supportsWetOnly (preset.type);
-    const auto name = juce::File::createLegalFileName ("VOXFX " + u8 (preset.name) + (wet ? " (efecto)" : "") + " "
+    const auto name = juce::File::createLegalFileName ("VOX STAGE " + u8 (preset.name) + (wet ? " (efecto)" : "") + " "
                                                        + juce::Time::getCurrentTime().formatted ("%H%M%S"));
     auto file = dir.getNonexistentChildFile (name, ".wav");
     juce::WavAudioFormat wav;
@@ -790,91 +793,105 @@ void VoxFXEditor::paint (juce::Graphics& g)
     g.setGradientFill (juce::ColourGradient (bg1, 0, 0, bg0, 0, (float) getHeight(), false));
     g.fillAll();
 
-    g.setFont (font (16.0f, true, 0.1f));
-    g.setColour (text);
-    g.drawText ("VOX FX", header.getX(), header.getY(), 70, header.getHeight(), juce::Justification::centredLeft);
-    g.setColour (red);
-    g.drawText ("21", header.getX() + 68, header.getY(), 30, header.getHeight(), juce::Justification::centredLeft);
+    // Logo: [ VOX STAGE ] con STAGE en naranja
+    const auto lf = font (14.0f, true, 0.04f);
+    g.setFont (lf);
+    int x = header.getX();
+    auto word = [&] (const juce::String& t, juce::Colour c)
+    {
+        g.setColour (c);
+        juce::GlyphArrangement ga;
+        ga.addLineOfText (lf, t, 0.0f, 0.0f);
+        const int w = (int) std::ceil (ga.getBoundingBox (0, -1, true).getWidth());
+        g.drawText (t, x, header.getY(), w + 2, header.getHeight(), juce::Justification::centredLeft);
+        x += w + 3;
+    };
+    word ("[", textDim);
+    word ("VOX", text);
+    word ("STAGE", red);
+    word ("]", textDim);
 
     for (auto card : { recCard, fxCard, resCard })
-        drawPanel (g, card.toFloat(), 14.0f);
+        drawPanel (g, card.toFloat(), 12.0f);
 
-    g.setFont (font (10.5f, true, 0.1f));
+    g.setFont (font (10.0f, true, 0.1f));
     g.setColour (text);
-    g.drawText ("EFECTO", fxCard.getX() + 12, fxCard.getY() + 8, 100, 14, juce::Justification::centredLeft);
-    g.drawText ("RESULTADO", resCard.getX() + 12, resCard.getY() + 8, 120, 14, juce::Justification::centredLeft);
+    g.drawText ("EFECTO", fxCard.getX() + 10, fxCard.getY() + 7, 100, 13, juce::Justification::centredLeft);
+    g.drawText ("RESULTADO", resCard.getX() + 10, resCard.getY() + 7, 120, 13, juce::Justification::centredLeft);
     g.setColour (textDim);
-    g.setFont (font (10.5f));
-    g.drawText (u8 ("Arrastra la onda a FL"), resCard.getRight() - 162, resCard.getY() + 8, 150, 14, juce::Justification::centredRight);
+    g.setFont (font (10.0f));
+    g.drawText (u8 ("Arrastra la onda a FL"), resCard.getRight() - 150, resCard.getY() + 7, 140, 13, juce::Justification::centredRight);
 
-    // etiquetas de las perillas
+    // Perillas: nombre y valor al costado
     const auto& preset = voxfx::getPresets()[(size_t) proc.presetIndex];
-    auto knobLabel = [&] (juce::Rectangle<int> area, const juce::String& title, const juce::String& value, bool on)
+    auto knobText = [&] (juce::Rectangle<int> area, const juce::String& title, const juce::String& value, bool on)
     {
+        auto t = area.withTrimmedLeft (58);
         g.setColour (on ? text : textDim.withAlpha (0.5f));
-        g.setFont (font (10.0f, true, 0.08f));
-        g.drawText (title, area.getX(), area.getBottom() - 26, area.getWidth(), 12, juce::Justification::centred);
-        g.setColour (on ? coral.brighter (0.2f) : textDim.withAlpha (0.5f));
-        g.setFont (font (11.5f, true));
-        g.drawText (value, area.getX(), area.getBottom() - 13, area.getWidth(), 13, juce::Justification::centred);
+        g.setFont (font (10.0f, true, 0.1f));
+        g.drawText (title, t.withHeight (t.getHeight() / 2).withTrimmedBottom (1), juce::Justification::bottomLeft);
+        g.setColour (on ? coral : textDim.withAlpha (0.5f));
+        g.setFont (font (13.0f, true));
+        g.drawText (value, t.withTrimmedTop (t.getHeight() / 2 + 1), juce::Justification::topLeft);
     };
-    knobLabel (intensityArea, "INTENSIDAD", juce::String (juce::roundToInt (proc.intensity * 100)) + " %", true);
-    const double beats = voxfx::lengthInBeats (preset, proc.length);
+    knobText (intensityArea, "MIX", juce::String (juce::roundToInt (proc.intensity * 100)) + " %", true);
     const bool hasLength = voxfx::supportsLength (preset.type);
     juce::String lenText = u8 ("—");
     if (hasLength)
-        lenText = beats > 0.0 ? juce::String (beats, beats < 10.0 ? 1 : 0) + u8 (" tiempos")
-                              : juce::String (juce::roundToInt (proc.length * 200)) + " %";
-    knobLabel (lengthArea, "LARGO", lenText, hasLength);
+    {
+        const double secs = voxfx::lengthSeconds (proc.length);
+        lenText = secs < 1.0 ? juce::String (juce::roundToInt (secs * 1000.0)) + " ms" : juce::String (secs, 2) + " s";
+    }
+    knobText (lengthArea, "LARGO", lenText, hasLength);
 }
 
 void VoxFXEditor::resized()
 {
     auto area = juce::Rectangle<int> (0, 0, baseW, baseH).reduced (10, 0);
 
-    // Cabecera: logo, deshacer y tamaño
+    // Cabecera: logo, PRESETS, deshacer y tamaño
     header = area.removeFromTop (42);
     auto h = header.reduced (0, 9);
-    h.removeFromLeft (104);
-    sizeButton.setBounds (h.removeFromRight (56));
-    h.removeFromRight (6);
-    undoButton.setBounds (h.removeFromRight (108));
+    h.removeFromLeft (118);
+    sizeButton.setBounds (h.removeFromRight (46));
+    h.removeFromRight (4);
+    undoButton.setBounds (h.removeFromRight (28));
+    h.removeFromRight (4);
+    presetButton.setBounds (h);
 
     // Grabación: franja delgada arriba
-    recCard = area.removeFromTop (124);
-    auto r = recCard.reduced (10);
-    auto row = r.removeFromTop (24);
-    recordButton.setBounds (row.removeFromLeft (118));
+    recCard = area.removeFromTop (116);
+    auto r = recCard.reduced (8);
+    auto row = r.removeFromTop (22);
+    recordButton.setBounds (row.removeFromLeft (112));
+    row.removeFromLeft (5);
+    clearButton.setBounds (row.removeFromLeft (70));
     row.removeFromLeft (6);
-    clearButton.setBounds (row.removeFromLeft (74));
-    row.removeFromLeft (8);
-    snapToggle.setBounds (row.removeFromLeft (100));
-    r.removeFromTop (8);
+    snapToggle.setBounds (row);
+    r.removeFromTop (6);
     sourceView.setBounds (r);
 
-    // Efecto: presets, perillas y modo
-    area.removeFromTop (10);
-    fxCard = area.removeFromTop (214);
-    auto f = fxCard.reduced (10).withTrimmedTop (18);
-    presetButton.setBounds (f.removeFromTop (28));
-    f.removeFromTop (6);
-    auto modeRow = f.removeFromBottom (24);
+    // Efecto: MIX y LARGO con el valor al costado, y el modo
+    area.removeFromTop (8);
+    fxCard = area.removeFromTop (124);
+    auto f = fxCard.reduced (8).withTrimmedTop (16);
+    auto modeRow = f.removeFromBottom (22);
     fullButton.setBounds (modeRow.removeFromLeft (modeRow.getWidth() / 2).reduced (2, 0));
     wetButton.setBounds (modeRow.reduced (2, 0));
-    f.removeFromBottom (6);
+    f.removeFromBottom (4);
     intensityArea = f.removeFromLeft (f.getWidth() / 2);
     lengthArea = f;
-    intensity.setBounds (intensityArea.withTrimmedBottom (26).withSizeKeepingCentre (72, 72));
-    lengthKnob.setBounds (lengthArea.withTrimmedBottom (26).withSizeKeepingCentre (72, 72));
+    intensity.setBounds (intensityArea.withWidth (56).withSizeKeepingCentre (56, 56));
+    lengthKnob.setBounds (lengthArea.withWidth (56).withSizeKeepingCentre (56, 56));
 
-    // Resultado: abajo, con la onda grande
-    area.removeFromTop (10);
+    // Resultado: abajo
+    area.removeFromTop (8);
     resCard = area.removeFromTop (area.getHeight() - 10);
-    auto rs = resCard.reduced (10).withTrimmedTop (18);
-    auto bottomRow = rs.removeFromBottom (26);
-    playButton.setBounds (bottomRow.removeFromLeft (112));
-    bottomRow.removeFromLeft (10);
+    auto rs = resCard.reduced (8).withTrimmedTop (16);
+    auto bottomRow = rs.removeFromBottom (24);
+    playButton.setBounds (bottomRow.removeFromLeft (104));
+    bottomRow.removeFromLeft (8);
     infoLabel.setBounds (bottomRow);
-    rs.removeFromBottom (8);
+    rs.removeFromBottom (6);
     resultView.setBounds (rs);
 }

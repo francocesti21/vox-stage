@@ -58,6 +58,7 @@ public:
     bool wetOnly = false;
     float length = 0.5f;   // perilla LARGO
     float uiScale = 1.0f;  // tamaño de la ventana
+    bool presetChosen = false; // el botón dice PRESETS hasta que eliges uno
 
 private:
     juce::AudioBuffer<float> capture;
