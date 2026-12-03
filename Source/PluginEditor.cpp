@@ -423,7 +423,7 @@ void WaveformView::mouseDoubleClick (const juce::MouseEvent&)
 //==============================================================================
 namespace
 {
-constexpr int baseW = 320, baseH = 540; // vertical y angosto
+constexpr int baseW = 320, baseH = 440; // vertical y angosto
 
 
 juce::String presetLabel (const VoxFXProcessor& p)
@@ -886,7 +886,7 @@ void VoxFXEditor::resized()
 
     // Resultado: abajo
     area.removeFromTop (8);
-    resCard = area.removeFromTop (area.getHeight() - 10);
+    resCard = area.removeFromTop (136);
     auto rs = resCard.reduced (8).withTrimmedTop (16);
     auto bottomRow = rs.removeFromBottom (24);
     playButton.setBounds (bottomRow.removeFromLeft (104));
