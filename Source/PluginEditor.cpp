@@ -423,7 +423,7 @@ void WaveformView::mouseDoubleClick (const juce::MouseEvent&)
 //==============================================================================
 namespace
 {
-constexpr int baseW = 344, baseH = 490; // vertical y angosto
+constexpr int baseW = 344, baseH = 502; // vertical y angosto (margen inferior = laterales, 14 px)
 
 
 juce::String presetLabel (const VoxFXProcessor& p)
