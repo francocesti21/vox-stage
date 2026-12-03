@@ -51,22 +51,28 @@ public:
     void setSnap (bool s) { snap = s; }
     void setLeadIn (int samples) { leadIn = samples; repaint(); }
     void setPlayPosition (int sample);
-    void setDragFile (const juce::File& f);
 
     juce::Range<int> getSelection() const { return selection; }
     void clearSelection() { selection = {}; repaint(); }
     void setSelection (juce::Range<int> r) { selection = r; repaint(); }
 
+    std::function<void()> onSelectionWillChange;   // antes de tocar la selección (para deshacer)
+    std::function<void()> onSelectionChanged;      // al soltar el mouse
+    std::function<juce::File()> fileForDrag;       // modo Drag: el WAV que se arrastra a FL
+
     juce::String emptyText;
-    float cornerRadius = 16.0f;
+    float cornerRadius = 12.0f;
 
     void paint (juce::Graphics&) override;
+    void mouseMove (const juce::MouseEvent&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
 
 private:
+    enum class Grab { None, New, Start, End };
+    Grab edgeAt (float x) const;
     int xToSample (float x) const;
     float sampleToX (int s) const;
     int snapSample (int s) const;
@@ -81,7 +87,7 @@ private:
     bool snap = false;
     juce::Range<int> selection;
     int dragAnchor = 0, leadIn = 0, playPos = -1;
-    juce::File dragFile;
+    Grab grab = Grab::None;
     bool dragging = false;
 };
 } // namespace vox
@@ -99,33 +105,46 @@ public:
     void filesDropped (const juce::StringArray& files, int x, int y) override;
 
 private:
-    void loadAudioFile (const juce::File& file);
+    struct Snapshot { juce::Range<int> selection; int preset; float intensity, length; bool wetOnly; };
+
     void timerCallback() override;
+    void loadAudioFile (const juce::File& file);
+    void showPresetMenu();
+    void showSizeMenu();
     void selectPreset (int index);
-    void applyEffect();
-    void updateRecordButton();
     void setWetOnly (bool wet);
-    void updateModeButtons();
+    void updateControls();
+    void updateRecordButton();
+    void markDirty();
+    void applyEffect();
+    juce::File writeResultFile();
+
+    Snapshot snapshot() const;
+    void pushUndo();
+    void undo();
 
     VoxFXProcessor& proc;
     vox::LookAndFeel lnf;
 
-    juce::TextButton recordButton, clearButton, prevButton { "<" }, nextButton { ">" };
-    juce::TextButton applyButton, playButton, revealButton, fullButton, wetButton;
+    juce::TextButton recordButton, clearButton, presetButton, undoButton, sizeButton, playButton, fullButton, wetButton;
     juce::ToggleButton snapToggle;
-    juce::ComboBox presetBox;
-    juce::Slider intensity;
-    juce::Label bpmLabel, descLabel, infoLabel, dragHint;
+    juce::Slider intensity, lengthKnob;
+    juce::Label infoLabel;
 
     vox::WaveformView sourceView { vox::WaveformView::Mode::Select };
     vox::WaveformView resultView { vox::WaveformView::Mode::Drag };
 
     juce::AudioBuffer<float> lastRender;
     bool hasRendered = false;
+    int renderVersion = 0, writtenVersion = -1;
     juce::File lastFile;
     double lastSampleRate = 0.0;
+    bool dirty = false;
+    juce::uint32 dirtyAt = 0;
+    VoxFXProcessor::RecordState lastRecordState = VoxFXProcessor::RecordState::Idle;
+    std::vector<Snapshot> undoStack;
 
-    juce::Rectangle<int> header, screenFrame, cardKnob, cardApply, cardResult, lcdArea;
+    juce::Rectangle<int> header, recCard, fxCard, resCard, intensityArea, lengthArea;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VoxFXEditor)
 };

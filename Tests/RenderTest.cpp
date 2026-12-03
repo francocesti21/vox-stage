@@ -66,6 +66,19 @@ int main (int argc, char** argv)
         }
         write (r.audio, juce::String (idx++).paddedLeft ('0', 2) + " " + juce::String::fromUTF8 (p.name));
     }
+    // SWELL_CHECK: el reverse swell debe crecer desde el silencio
+    for (float len : { 0.25f, 0.5f, 0.9f })
+    {
+        const voxfx::Preset* sw = nullptr;
+        for (auto& p : voxfx::getPresets()) if (p.type == voxfx::EffectType::ReverseSwell) sw = &p;
+        auto r = voxfx::render (voice, sr, bpm, *sw, 0.5f, len);
+        const int T = r.leadInSamples;
+        auto rmsAt = [&] (int a, int b) { return r.audio.getRMSLevel (0, a, juce::jmax (1, b - a)); };
+        const float q1 = rmsAt (0, T / 4), q4 = rmsAt (T * 3 / 4, T);
+        std::cout << "Reverse Swell LARGO " << len << ": " << juce::String (T / sr * bpm / 60.0, 2) << " tiempos, primer cuarto "
+                  << juce::String (q1, 4) << " vs ultimo cuarto " << juce::String (q4, 4) << "\n";
+        if (! (q1 < q4 * 0.1f)) ++failures;
+    }
     std::cout << (failures == 0 ? "OK" : "FALLAS: " + std::to_string (failures)) << "\n";
     return failures;
 }

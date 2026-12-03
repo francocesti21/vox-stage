@@ -55,6 +55,22 @@ struct RenderResult
     bool hasWetOnly() const { return wet.getNumSamples() > 0; }
 };
 
+// length (0..1, 0.5 = normal): cuánto dura lo que el efecto agrega (swell, riser, colas)
 RenderResult render (const juce::AudioBuffer<float>& phrase, double sampleRate, double bpm,
-                     const Preset& preset, float intensity);
+                     const Preset& preset, float intensity, float length = 0.5f);
+
+// ¿La perilla LARGO hace algo en este efecto?
+inline bool supportsLength (EffectType t)
+{
+    switch (t)
+    {
+        case EffectType::Riser: case EffectType::LongRiser: case EffectType::ReverseSwell:
+        case EffectType::ReverbThrow: case EffectType::DelayThrow: case EffectType::TravisSpace:
+        case EffectType::TravisAdlib: return true;
+        default: return false;
+    }
+}
+
+// LARGO en tiempos para mostrarlo en la interfaz (0 si no aplica)
+double lengthInBeats (const Preset& preset, float length);
 } // namespace voxfx

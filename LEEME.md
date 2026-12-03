@@ -49,17 +49,16 @@ Todos se sincronizan al BPM de tu proyecto. La perilla **Intensidad** controla c
 
 ### Imprimir un efecto
 1. Pon en **solo** la pista de voz que quieres capturar (por ejemplo, la principal).
-2. Abre VOX FX 21 desde el bus de Voces, pulsa **GRABAR** ("ESPERANDO PLAY…"), dale Play un poco antes de la frase y para cuando termine.
-3. **Arrastra sobre la onda** para elegir la frase o la palabra. Doble clic selecciona todo.
-4. Elige el preset con **< >** (o abre la lista), ajusta la **Intensidad** y elige **Completo** o **Solo efecto**.
-   - En los throws, el efecto cubre toda la selección: selecciona solo la palabra que quieres lanzar.
-   - Si la voz original sigue sonando en su pista, usa **Solo efecto**. Con **Completo** el clip trae tu voz otra vez y sonaría duplicada.
-5. **APLICAR EFECTO** → **ESCUCHAR** → **arrastra la onda de RESULTADO a la pista FX Lab**, alineada con la frase.
+2. Abre VOX FX 21 desde el bus de Voces, pulsa **GRABAR** ("ESPERANDO PLAY…"), dale Play un poco antes de la frase y para cuando termine. El efecto se aplica solo al terminar.
+3. **Elige la parte:** arrastra sobre la onda para seleccionar. Para corregirla, **arrastra los bordes** (inicio o fin); no hace falta marcar de nuevo. Doble clic selecciona todo. **GRILLA** ajusta la selección a semicorcheas.
+4. **PRESETS** (arriba) abre la lista por categorías. Ajusta **INTENSIDAD** y **LARGO** (cuánto dura el swell, el riser o la cola; doble clic en una perilla la vuelve al centro) y elige **COMPLETO** o **SOLO EFECTO**. Cada cambio se aplica solo.
+5. **ESCUCHAR** y después **arrastra la onda de RESULTADO a la pista FX Lab**, alineada con la frase.
    - Si el preset empieza antes de la frase (Stutter, Reverse Swell), te dice cuántos tiempos antes poner el clip. La línea **FRASE** marca dónde entra.
    - Los risers largos terminan justo donde acaba el clip: haz coincidir el final con el drop.
-6. Quita el solo y listo.
+6. **DESHACER** vuelve atrás el último cambio (selección, preset, perillas o modo).
+7. El botón de **%** cambia el tamaño de la ventana (75, 100 o 125 %).
 
-Cada resultado se guarda como WAV de 24 bits en `Música/VOX FX 21`. El botón **CARPETA** la abre por si el arrastre falla.
+Al arrastrar, el resultado se guarda como WAV de 24 bits en `Música/VOX FX 21`.
 
 ## 3. Actualizar el plugin
 Cuando Claude te avise que subió una versión nueva:

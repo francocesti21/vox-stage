@@ -56,6 +56,8 @@ public:
     int presetIndex = 0;
     float intensity = 0.5f;
     bool wetOnly = false;
+    float length = 0.5f;   // perilla LARGO
+    float uiScale = 1.0f;  // tamaño de la ventana
 
 private:
     juce::AudioBuffer<float> capture;

@@ -55,6 +55,9 @@ float rms (const Buffer& b)
     return (float) std::sqrt (sum / juce::jmax (1, b.getNumChannels()));
 }
 
+// LARGO: 0 -> x0.25, 0.5 -> x1, 1 -> x4
+double stretch (float length) { return std::pow (4.0, 2.0 * juce::jlimit (0.0f, 1.0f, length) - 1.0); }
+
 Buffer resampleAt (const Buffer& in, const std::vector<double>& positions)
 {
     const int n = in.getNumSamples();
@@ -172,7 +175,7 @@ Buffer stutterBuild (const Buffer& in, double sr, double bpm, double div, float 
     return out;
 }
 
-Buffer riser (const Buffer& in, double sr, float intensity)
+Buffer riser (const Buffer& in, double sr, float intensity, double k)
 {
     const int n = in.getNumSamples(), nc = in.getNumChannels();
     const double semis = 3.0 + 9.0 * intensity;
@@ -193,7 +196,7 @@ Buffer riser (const Buffer& in, double sr, float intensity)
     const double top = 400.0 + 2600.0 * intensity;
     filterSweep (dry, sr, true, [top] (double p) { return 80.0 * std::pow (top / 80.0, p * p); });
 
-    const int tail = (int) (1.5 * sr);
+    const int tail = (int) (1.5 * k * sr);
     Buffer out (nc, m + tail);
     out.clear();
     for (int ch = 0; ch < nc; ++ch) out.copyFrom (ch, 0, dry, ch, 0, m);
@@ -208,30 +211,47 @@ Buffer riser (const Buffer& in, double sr, float intensity)
     return out;
 }
 
-Buffer reverseSwell (const Buffer& in, double sr, double bpm, double div, float intensity, int& leadIn)
+Buffer reverseSwell (const Buffer& in, double sr, double bpm, double beats, float intensity, int& leadIn)
 {
     const int n = in.getNumSamples(), nc = in.getNumChannels();
-    const int T = beatsToSamples (div * (0.5 + intensity), sr, bpm);
+    const int T = beatsToSamples (beats, sr, bpm);
 
+    // reverb más larga cuanto más largo el swell, para que la cola cubra todo T
+    const float room = (float) juce::jlimit (0.86, 0.975, 0.86 + 0.03 * beats);
     Buffer rev (nc, n + T);
     rev.clear();
     for (int ch = 0; ch < nc; ++ch) rev.copyFrom (ch, 0, in, ch, 0, n);
     rev.reverse (0, n);
 
-    Buffer wet = reverbWet (rev, sr, 0.9f, 0.3f);
+    Buffer wet = reverbWet (rev, sr, room, 0.3f);
     wet.reverse (0, n + T);
 
-    // la cola invertida sube hasta la frase; después baja para no ensuciar
+    // entra desde el silencio: curva progresiva (más lenta al principio)
+    for (int ch = 0; ch < nc; ++ch)
+    {
+        auto* d = wet.getWritePointer (ch);
+        for (int i = 0; i < T; ++i)
+        {
+            const float q = (float) i / (float) T;
+            d[i] *= q * q * q;
+        }
+    }
+    // al entrar la frase la cola baja para no ensuciar
     const int r = juce::jmin (beatsToSamples (1.0, sr, bpm), n);
     wet.applyGainRamp (T, r, 1.0f, 0.2f);
     if (n - r > 0) wet.applyGain (T + r, n - r, 0.2f);
     staticFilter (wet, sr, true, 250.0);
 
+    // el pico del swell queda a un nivel parejo, sea corto o largo
+    const float peak = wet.getMagnitude (0, T);
+    const float target = 0.35f + 0.4f * intensity;
+    const float g = peak > 1.0e-5f ? target / peak : 1.0f;
+
     Buffer out (nc, n + T);
     out.clear();
     for (int ch = 0; ch < nc; ++ch)
     {
-        out.addFrom (ch, 0, wet, ch, 0, n + T, 0.45f);
+        out.addFrom (ch, 0, wet, ch, 0, n + T, g);
         out.addFrom (ch, T, in, ch, 0, n);
     }
     leadIn = T;
@@ -350,12 +370,12 @@ void pingPong (Buffer& wet, const std::vector<float>& send, int D, float fb)
     }
 }
 
-Buffer delayThrow (const Buffer& in, double sr, double bpm, double div, float intensity, bool filtered)
+Buffer delayThrow (const Buffer& in, double sr, double bpm, double div, float intensity, bool filtered, double k)
 {
     const int n = in.getNumSamples(), nc = in.getNumChannels();
     const int D = beatsToSamples (div, sr, bpm);
-    const float fb = 0.35f + 0.4f * intensity;
-    const int tail = juce::jmin (beatsToSamples (8.0, sr, bpm), (int) (10.0 * sr));
+    const float fb = (float) juce::jlimit (0.2, 0.9, (0.35 + 0.4 * intensity) * (0.85 + 0.15 * k));
+    const int tail = juce::jmin (beatsToSamples (8.0 * k, sr, bpm), (int) (20.0 * sr));
     const int m = n + tail;
 
     const auto send = throwSend (in, m, sr);
@@ -377,10 +397,10 @@ Buffer delayThrow (const Buffer& in, double sr, double bpm, double div, float in
     return out;
 }
 
-Buffer reverbThrow (const Buffer& in, double sr, double bpm, float intensity, bool longTail)
+Buffer reverbThrow (const Buffer& in, double sr, double bpm, float intensity, bool longTail, double k)
 {
     const int n = in.getNumSamples(), nc = in.getNumChannels();
-    const int tail = juce::jmin (beatsToSamples (longTail ? 12.0 : 6.0, sr, bpm), (int) (12.0 * sr));
+    const int tail = juce::jmin (beatsToSamples ((longTail ? 12.0 : 6.0) * k, sr, bpm), (int) (24.0 * sr));
     const int m = n + tail;
 
     const auto send = throwSend (in, m, sr);
@@ -393,13 +413,14 @@ Buffer reverbThrow (const Buffer& in, double sr, double bpm, float intensity, bo
     delayed.clear();
     for (int ch = 0; ch < nc; ++ch) delayed.copyFrom (ch, pre, sendBuf, ch, 0, m - pre);
 
-    Buffer wet = reverbWet (delayed, sr, longTail ? 0.97f : 0.9f, 0.35f);
+    const float room = (float) juce::jlimit (0.8, 0.98, (longTail ? 0.97 : 0.9) + 0.02 * (k - 1.0));
+    Buffer wet = reverbWet (delayed, sr, room, 0.35f);
     staticFilter (wet, sr, true, 350.0);
     staticFilter (wet, sr, false, 7000.0);
 
     Buffer out = withDry (in, m);
     for (int ch = 0; ch < nc; ++ch) out.addFrom (ch, 0, wet, ch, 0, m, 0.18f + 0.3f * intensity);
-    fadeOutTail (out, (int) ((longTail ? 2.0 : 1.0) * sr));
+    fadeOutTail (out, juce::jmin (tail, (int) ((longTail ? 2.0 : 1.0) * k * sr)));
     return out;
 }
 
@@ -496,10 +517,10 @@ Buffer longRiser (const Buffer& in, double sr, double bpm, double beats, float i
     return out;
 }
 
-Buffer travis (const Buffer& in, double sr, double bpm, float intensity, bool adlib)
+Buffer travis (const Buffer& in, double sr, double bpm, float intensity, bool adlib, double k)
 {
     const int n = in.getNumSamples(), nc = in.getNumChannels();
-    const int tail = juce::jmin (beatsToSamples (6.0, sr, bpm), (int) (8.0 * sr));
+    const int tail = juce::jmin (beatsToSamples (6.0 * k, sr, bpm), (int) (20.0 * sr));
     const int m = n + tail;
 
     Buffer layers (nc, m);
@@ -627,9 +648,10 @@ const std::vector<Preset>& getPresets()
 }
 
 RenderResult render (const juce::AudioBuffer<float>& phrase, double sr, double bpm,
-                     const Preset& preset, float intensity)
+                     const Preset& preset, float intensity, float length)
 {
     RenderResult result;
+    const double k = stretch (length);
     if (phrase.getNumSamples() < 64 || phrase.getNumChannels() == 0)
     {
         result.audio.makeCopyOf (phrase);
@@ -649,13 +671,13 @@ RenderResult render (const juce::AudioBuffer<float>& phrase, double sr, double b
         case T::Gate:         result.audio = gate (phrase, sr, bpm, preset.beats, intensity); break;
         case T::TapeStop:     result.audio = tapeStop (phrase, intensity); break;
         case T::Reverse:      result.audio = reverse (phrase); break;
-        case T::Riser:        result.audio = riser (phrase, sr, intensity); break;
-        case T::LongRiser:    result.audio = longRiser (phrase, sr, bpm, preset.beats, intensity); separable = true; break;
-        case T::ReverseSwell: result.audio = reverseSwell (phrase, sr, bpm, preset.beats, intensity, lead); separable = true; break;
-        case T::ReverbThrow:  result.audio = reverbThrow (phrase, sr, bpm, intensity, preset.variant == 1); separable = true; break;
-        case T::DelayThrow:   result.audio = delayThrow (phrase, sr, bpm, preset.beats, intensity, preset.variant == 1); separable = true; break;
-        case T::TravisSpace:  result.audio = travis (phrase, sr, bpm, intensity, false); separable = true; break;
-        case T::TravisAdlib:  result.audio = travis (phrase, sr, bpm, intensity, true); separable = true; break;
+        case T::Riser:        result.audio = riser (phrase, sr, intensity, k); break;
+        case T::LongRiser:    result.audio = longRiser (phrase, sr, bpm, lengthInBeats (preset, length), intensity); separable = true; break;
+        case T::ReverseSwell: result.audio = reverseSwell (phrase, sr, bpm, lengthInBeats (preset, length), intensity, lead); separable = true; break;
+        case T::ReverbThrow:  result.audio = reverbThrow (phrase, sr, bpm, intensity, preset.variant == 1, k); separable = true; break;
+        case T::DelayThrow:   result.audio = delayThrow (phrase, sr, bpm, preset.beats, intensity, preset.variant == 1, k); separable = true; break;
+        case T::TravisSpace:  result.audio = travis (phrase, sr, bpm, intensity, false, k); separable = true; break;
+        case T::TravisAdlib:  result.audio = travis (phrase, sr, bpm, intensity, true, k); separable = true; break;
         case T::OctaveDouble: result.audio = octaveDouble (phrase, sr, intensity, preset.variant == 1); separable = true; break;
         case T::Radio:        result.audio = radio (phrase, sr, intensity); break;
     }
@@ -680,5 +702,23 @@ RenderResult render (const juce::AudioBuffer<float>& phrase, double sr, double b
     }
     result.leadInSamples = lead;
     return result;
+}
+} // namespace voxfx
+
+namespace voxfx
+{
+double lengthInBeats (const Preset& p, float length)
+{
+    const double k = stretch (length);
+    switch (p.type)
+    {
+        case EffectType::ReverseSwell: return 2.0 * k;                         // 0.5 a 8 tiempos
+        case EffectType::LongRiser:    return juce::jmax (1.0, p.beats * k);   // según el preset
+        case EffectType::ReverbThrow:  return (p.variant == 1 ? 12.0 : 6.0) * k;
+        case EffectType::DelayThrow:   return 8.0 * k;
+        case EffectType::TravisSpace:
+        case EffectType::TravisAdlib:  return 6.0 * k;
+        default: return 0.0;
+    }
 }
 } // namespace voxfx

@@ -156,6 +156,8 @@ void VoxFXProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.setProperty ("preset", presetIndex, nullptr);
     state.setProperty ("intensity", intensity, nullptr);
     state.setProperty ("wetOnly", wetOnly, nullptr);
+    state.setProperty ("length", length, nullptr);
+    state.setProperty ("uiScale", uiScale, nullptr);
     juce::MemoryOutputStream stream (destData, false);
     state.writeToStream (stream);
 }
@@ -168,6 +170,8 @@ void VoxFXProcessor::setStateInformation (const void* data, int sizeInBytes)
         presetIndex = (int) state.getProperty ("preset", 0);
         intensity = (float) (double) state.getProperty ("intensity", 0.5);
         wetOnly = (bool) state.getProperty ("wetOnly", false);
+        length = (float) (double) state.getProperty ("length", 0.5);
+        uiScale = (float) (double) state.getProperty ("uiScale", 1.0);
     }
 }
 
