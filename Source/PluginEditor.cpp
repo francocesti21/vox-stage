@@ -423,7 +423,7 @@ void WaveformView::mouseDoubleClick (const juce::MouseEvent&)
 //==============================================================================
 namespace
 {
-constexpr int baseW = 640, baseH = 420;
+constexpr int baseW = 360, baseH = 640; // vertical, proporción 9:16
 
 const char* const mixLabel = "\xc2\xb7";
 
@@ -831,43 +831,45 @@ void VoxFXEditor::paint (juce::Graphics& g)
 void VoxFXEditor::resized()
 {
     auto area = juce::Rectangle<int> (0, 0, baseW, baseH).reduced (10, 0);
-    header = area.removeFromTop (44);
 
-    auto h = header.reduced (0, 8);
+    // Cabecera: logo, deshacer y tamaño
+    header = area.removeFromTop (42);
+    auto h = header.reduced (0, 9);
     h.removeFromLeft (104);
-    sizeButton.setBounds (h.removeFromRight (62));
+    sizeButton.setBounds (h.removeFromRight (56));
     h.removeFromRight (6);
     undoButton.setBounds (h.removeFromRight (108));
-    h.removeFromRight (10);
-    presetButton.setBounds (h);
 
-    recCard = area.removeFromTop (190);
+    // Grabación: franja delgada arriba
+    recCard = area.removeFromTop (124);
     auto r = recCard.reduced (10);
     auto row = r.removeFromTop (24);
-    recordButton.setBounds (row.removeFromLeft (124));
+    recordButton.setBounds (row.removeFromLeft (118));
     row.removeFromLeft (6);
-    clearButton.setBounds (row.removeFromLeft (78));
-    row.removeFromLeft (12);
+    clearButton.setBounds (row.removeFromLeft (74));
+    row.removeFromLeft (8);
     snapToggle.setBounds (row.removeFromLeft (100));
     r.removeFromTop (8);
     sourceView.setBounds (r);
 
+    // Efecto: presets, perillas y modo
     area.removeFromTop (10);
-    auto bottom = area.removeFromTop (166);
-    fxCard = bottom.removeFromLeft (224);
-    bottom.removeFromLeft (10);
-    resCard = bottom;
-
-    auto f = fxCard.reduced (10).withTrimmedTop (16);
+    fxCard = area.removeFromTop (214);
+    auto f = fxCard.reduced (10).withTrimmedTop (18);
+    presetButton.setBounds (f.removeFromTop (28));
+    f.removeFromTop (6);
     auto modeRow = f.removeFromBottom (24);
     fullButton.setBounds (modeRow.removeFromLeft (modeRow.getWidth() / 2).reduced (2, 0));
     wetButton.setBounds (modeRow.reduced (2, 0));
     f.removeFromBottom (6);
     intensityArea = f.removeFromLeft (f.getWidth() / 2);
     lengthArea = f;
-    intensity.setBounds (intensityArea.withTrimmedBottom (26).withSizeKeepingCentre (70, 70));
-    lengthKnob.setBounds (lengthArea.withTrimmedBottom (26).withSizeKeepingCentre (70, 70));
+    intensity.setBounds (intensityArea.withTrimmedBottom (26).withSizeKeepingCentre (72, 72));
+    lengthKnob.setBounds (lengthArea.withTrimmedBottom (26).withSizeKeepingCentre (72, 72));
 
+    // Resultado: abajo, con la onda grande
+    area.removeFromTop (10);
+    resCard = area.removeFromTop (area.getHeight() - 10);
     auto rs = resCard.reduced (10).withTrimmedTop (18);
     auto bottomRow = rs.removeFromBottom (26);
     playButton.setBounds (bottomRow.removeFromLeft (112));
