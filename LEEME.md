@@ -27,9 +27,10 @@ Todos se sincronizan al BPM de tu proyecto. La perilla **Intensidad** controla c
    brew install cmake
    ```
 
-3. **Compilar.** Descomprime la carpeta `VOXFX21` en Documentos y pega en la Terminal:
+3. **Descargar y compilar.** Pega en la Terminal:
    ```
-   cd ~/Documents/VOXFX21
+   git clone https://github.com/francocesti21/vox-stage ~/vox-stage
+   cd ~/vox-stage
    cmake -B build -DCMAKE_BUILD_TYPE=Release
    cmake --build build --config Release -j8
    ```
@@ -61,10 +62,11 @@ Todos se sincronizan al BPM de tu proyecto. La perilla **Intensidad** controla c
 Al arrastrar, el resultado se guarda como WAV de 24 bits en `Música/VOX STAGE`.
 
 ## 3. Actualizar el plugin
-Cuando Claude te avise que subió una versión nueva:
+Cuando salga una versión nueva:
 ```
-cd ~/CLAUDE/PLUGINS/VOXFX21 && git pull && cmake --build build --config Release -j8
+cd ~/vox-stage && git pull && cmake --build build --config Release -j8
 ```
+Si lo descargaste en otra carpeta, cambia `~/vox-stage` por la ruta de tu carpeta.
 Después cierra y vuelve a abrir FL Studio.
 
 ## Archivos del proyecto
